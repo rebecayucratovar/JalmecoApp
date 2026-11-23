@@ -85,7 +85,8 @@ class ServicioGrabacion : AccessibilityService() {
                 val p = ultimoPaquete
                 empezar(if (p == "com.whatsapp" || p == "com.whatsapp.w4b") "whatsapp" else "voip", p)
             }
-            AudioManager.MODE_RINGTONE -> Unit // todavía suena: se graba al contestar
+            // "Timbrando" o "normal": no hay llamada en curso. Si estaba grabando, la llamada terminó
+            // (p. ej. colgó y enseguida entra otra llamada que timbra: esa se graba recién al contestar)
             else -> terminar()
         }
     }

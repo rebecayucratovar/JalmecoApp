@@ -42,13 +42,16 @@ Android 13+ pide antes "Permitir ajustes restringidos").
 | Samsung Galaxy A15 | | | | | pendiente |
 | Tecno Spark Go 2/3 | | | | | pendiente |
 | Motorola Moto G54 | | | | | pendiente |
-| Xiaomi Redmi | | | | | pendiente |
+| Xiaomi Redmi Note (2201116PG), MIUI 14, marcador de Google | 13 | VOICE_RECOGNITION, VOICE_COMMUNICATION, MIC | **No** (silencio durante la llamada) | **No** (silencio; MIC falla) | 22/11/2026. Mientras dura la llamada el sistema entrega silencio a la app; solo se graba lo que se habla después de colgar. MIUI además apaga la accesibilidad si no se configura inicio automático y batería sin restricciones |
 
 Cómo probar un modelo: instalar el APK de desarrollo (`flutter build apk --debug`), en
 "Pruebas de grabación" completar los 3 permisos, activar "Grabar aunque no haya jornada", hacer una
 llamada normal y una de WhatsApp de 15–20 s sin altavoz (con aviso a la otra persona) y escucharlas.
 Si no se oye al otro, probar otra fuente de audio. La bitácora se lee desde la PC con:
 `adb shell "run-as com.jalmeco.jalmeco_gps.dev cat files/grabaciones/eventos.log"`.
+
+Corregido: si al colgar entraba otra llamada (modo "timbrando"), seguía grabando; ahora corta al
+dejar de estar en llamada.
 
 Pendiente detectado: la grabación de una llamada de teléfono empieza al marcar (incluye el tono de
 espera). Recortar o guardar también la duración real del registro de llamadas.
