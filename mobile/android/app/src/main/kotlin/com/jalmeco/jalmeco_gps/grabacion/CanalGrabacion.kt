@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -41,7 +43,11 @@ class CanalGrabacion(private val activity: Activity) : MethodChannel.MethodCallH
                     "fuente" to Ajustes.fuente(ctx),
                     "fuentes" to Ajustes.FUENTES.map { (k, v) -> mapOf("id" to k, "nombre" to v) },
                     "probando" to (prueba?.grabando == true),
+                    "fabricante" to Build.MANUFACTURER,
+                    "bateriaSinRestricciones" to bateriaSinRestricciones(),
                 ))
+                "abrirInicioAutomatico" -> result.success(abrirInicioAutomatico())
+                "abrirAhorroBateria" -> result.success(abrirAhorroBateria())
                 "pedirPermiso" -> {
                     val permiso = when (call.argument<String>("permiso")) {
                         "microfono" -> Manifest.permission.RECORD_AUDIO
@@ -98,6 +104,56 @@ class CanalGrabacion(private val activity: Activity) : MethodChannel.MethodCallH
         } catch (e: Exception) {
             result.error("GRABACION", e.message, null)
         }
+    }
+
+    // ---- Mantener la app activa (Xiaomi, Honor/Huawei, etc. cierran apps y apagan la accesibilidad) ----
+
+    private fun bateriaSinRestricciones() =
+        activity.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(activity.packageName)
+
+    /** Abre la primera pantalla que exista; si ninguna, la de la app en Ajustes. Devuelve cuál abrió. */
+    private fun abrirPrimera(candidatos: List<Intent>): String {
+        for (intent in candidatos) {
+            try {
+                activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return intent.component?.className ?: intent.action ?: "ajustes"
+            } catch (_: Exception) {
+                // Esa pantalla no existe en este modelo / versión: probar la siguiente
+            }
+        }
+        activity.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+        )
+        return "detalles de la app"
+    }
+
+    private fun componente(paquete: String, clase: String) = Intent().setComponent(ComponentName(paquete, clase))
+
+    /** Inicio automático: es un ajuste propio de cada marca (Android no lo tiene). */
+    private fun abrirInicioAutomatico() = abrirPrimera(listOf(
+        // Xiaomi / Redmi / POCO (MIUI y HyperOS)
+        componente("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+        // Honor (MagicOS)
+        componente("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+        // Huawei (EMUI)
+        componente("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+        // Oppo / Realme
+        componente("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+        // Vivo
+        componente("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+    ))
+
+    /** Ahorro de batería "Sin restricciones" para esta app. */
+    private fun abrirAhorroBateria(): String {
+        val p = activity.packageName
+        val etiqueta = activity.applicationInfo.loadLabel(activity.packageManager).toString()
+        return abrirPrimera(listOf(
+            // Xiaomi: pantalla de ahorro de batería de ESTA app (ahí se elige "Sin restricciones")
+            componente("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+                .putExtra("package_name", p).putExtra("package_label", etiqueta),
+            // Android estándar: pregunta "¿Permitir que la app se ejecute en segundo plano?"
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$p")),
+        ))
     }
 
     private fun concedido(permiso: String) =

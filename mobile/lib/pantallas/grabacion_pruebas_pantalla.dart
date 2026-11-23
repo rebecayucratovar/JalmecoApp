@@ -134,6 +134,43 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                     _Linea('Servicio conectado', e.servicioConectado ? 'Sí' : 'No', ok: e.servicioConectado),
                   ]),
                   const SizedBox(height: 16),
+                  _Caja(titulo: 'Mantener activa · ${e.fabricante}', children: [
+                    Text(
+                      e.marcaAgresiva
+                          ? 'En este celular el ahorro de batería cierra la app y APAGA la accesibilidad. '
+                              'Haz los 3 pasos para que no se detenga la grabación.'
+                          : 'Recomendado: así el ahorro de batería no detiene la grabación.',
+                      style: const TextStyle(fontSize: 13, color: Colores.textoSuave, height: 1.4),
+                    ),
+                    const SizedBox(height: 12),
+                    _Paso(
+                      numero: 4,
+                      titulo: 'Ahorro de batería: Sin restricciones',
+                      texto: 'En la pantalla que se abre, elige «Sin restricciones».',
+                      listo: e.bateriaSinRestricciones,
+                      boton: 'Abrir ahorro de batería',
+                      alTocar: GrabacionNativa.abrirAhorroBateria,
+                    ),
+                    if (e.marcaAgresiva) ...[
+                      _Paso(
+                        numero: 5,
+                        titulo: 'Inicio automático',
+                        texto: 'Busca «Jalmeco GPS (dev)» en la lista y actívalo. '
+                            '(El celular no informa si ya está activo: revísalo tú.)',
+                        listo: false,
+                        boton: 'Abrir inicio automático',
+                        alTocar: GrabacionNativa.abrirInicioAutomatico,
+                      ),
+                      const _Paso(
+                        numero: 6,
+                        titulo: 'Fijar la app en recientes',
+                        texto: 'Abre las apps recientes (▢ o desliza desde abajo), mantén presionada la tarjeta '
+                            'de «Jalmeco GPS (dev)» y toca el candado. Así «limpiar memoria» no la cierra.',
+                        listo: false,
+                      ),
+                    ],
+                  ]),
+                  const SizedBox(height: 16),
                   _Caja(titulo: 'Configuración de la prueba', children: [
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -232,8 +269,8 @@ class _Paso extends StatelessWidget {
     required this.titulo,
     required this.texto,
     required this.listo,
-    required this.boton,
-    required this.alTocar,
+    this.boton,
+    this.alTocar,
     this.extra,
   });
 
@@ -241,8 +278,8 @@ class _Paso extends StatelessWidget {
   final String titulo;
   final String texto;
   final bool listo;
-  final String boton;
-  final VoidCallback alTocar;
+  final String? boton; // sin botón = paso manual (solo instrucciones)
+  final VoidCallback? alTocar;
   final Widget? extra;
 
   @override
@@ -258,12 +295,12 @@ class _Paso extends StatelessWidget {
           ]),
           const SizedBox(height: 4),
           Text(texto, style: const TextStyle(fontSize: 13, color: Colores.textoSuave, height: 1.4)),
-          if (!listo) ...[
+          if (!listo && boton != null) ...[
             const SizedBox(height: 8),
             FilledButton(
               onPressed: alTocar,
               style: FilledButton.styleFrom(backgroundColor: Colores.marino, minimumSize: const Size.fromHeight(46)),
-              child: Text(boton),
+              child: Text(boton!),
             ),
             if (extra != null) extra!,
           ],

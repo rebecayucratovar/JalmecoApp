@@ -15,6 +15,12 @@ class GrabacionNativa {
 
   static Future<void> abrirAjustesApp() => _canal.invokeMethod('abrirAjustesApp');
 
+  /// Pantalla de "Inicio automático" de la marca (Xiaomi, Honor, Huawei, Oppo, Vivo).
+  static Future<void> abrirInicioAutomatico() => _canal.invokeMethod('abrirInicioAutomatico');
+
+  /// Ahorro de batería "Sin restricciones" para esta app.
+  static Future<void> abrirAhorroBateria() => _canal.invokeMethod('abrirAhorroBateria');
+
   /// La app avisa al módulo si hay jornada activa (solo entonces se graba).
   static Future<void> setEnJornada(bool enJornada) async {
     try {
@@ -55,7 +61,16 @@ class EstadoGrabacion {
     required this.fuente,
     required this.fuentes,
     required this.probando,
+    required this.fabricante,
+    required this.bateriaSinRestricciones,
   });
+
+  final String fabricante;
+  final bool bateriaSinRestricciones;
+
+  /// Marcas que cierran apps en segundo plano y apagan la accesibilidad si no se configuran.
+  bool get marcaAgresiva => ['xiaomi', 'redmi', 'poco', 'honor', 'huawei', 'oppo', 'realme', 'vivo', 'tecno', 'infinix']
+      .any((m) => fabricante.toLowerCase().contains(m));
 
   final bool microfono;
   final bool registro;
@@ -82,6 +97,8 @@ class EstadoGrabacion {
           for (final f in (m['fuentes'] as List).cast<Map>()) f['id'] as int: f['nombre'] as String,
         },
         probando: m['probando'] == true,
+        fabricante: m['fabricante'] as String? ?? '',
+        bateriaSinRestricciones: m['bateriaSinRestricciones'] == true,
       );
 }
 
