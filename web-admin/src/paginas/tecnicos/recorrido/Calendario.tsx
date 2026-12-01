@@ -17,6 +17,12 @@ export const fechaLarga = (fecha: string) =>
     new Date(`${fecha}T12:00:00Z`),
   )
 
+/** "mar 10 nov" (para celular). */
+export const fechaCorta = (fecha: string) =>
+  new Intl.DateTimeFormat('es-BO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+    .format(new Date(`${fecha}T12:00:00Z`))
+    .replace(/[.,]/g, '')
+
 /** "2026-11" + 1 → "2026-12". */
 export function sumarMeses(mes: string, n: number) {
   const d = new Date(`${mes}-01T12:00:00Z`)
@@ -62,9 +68,10 @@ export function Calendario({ tecnicoId, fecha, hoy, alElegir }: Props) {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-10 min-w-0 justify-start gap-2 px-3 font-medium" aria-label={`Elegir día (${fechaLarga(fecha)})`}>
+        <Button variant="outline" className="h-10 min-w-0 flex-1 justify-start gap-2 px-3 font-medium sm:flex-none" aria-label={`Elegir día (${fechaLarga(fecha)})`}>
           <CalendarDaysIcon className="text-muted-foreground" />
-          <span className="truncate first-letter:uppercase">{fecha === hoy ? `Hoy, ${fechaLarga(fecha).split(', ')[1] ?? ''}` : fechaLarga(fecha)}</span>
+          <span className="truncate first-letter:uppercase sm:hidden">{fecha === hoy ? 'Hoy' : fechaCorta(fecha)}</span>
+          <span className="hidden truncate first-letter:uppercase sm:inline">{fecha === hoy ? `Hoy, ${fechaLarga(fecha).split(', ')[1] ?? ''}` : fechaLarga(fecha)}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-3">

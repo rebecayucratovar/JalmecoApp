@@ -74,7 +74,7 @@ function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
         <ArrowLeftIcon className="size-4" /> Técnicos
       </Link>
 
-      <div className="flex flex-wrap items-start gap-4">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <AvatarEstado nombre={t.nombre} estado={t.activo ? t.estado_actual : undefined} tamano="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -83,7 +83,7 @@ function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">{linea}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>*]:min-w-0">
           {t.celular_numero && (
             <Button variant="outline" asChild>
               <a href={`tel:${t.celular_numero.replace(/\s+/g, '')}`}><PhoneIcon /> Llamar</a>

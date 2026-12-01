@@ -28,7 +28,7 @@ export function RecorridoPestana({ tecnicoId }: { tecnicoId: number }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
           <Button variant="outline" size="icon" className="size-10 shrink-0" onClick={() => setFecha((f) => sumarDias(f, -1))} aria-label="Día anterior">
             <ChevronLeftIcon />
           </Button>
@@ -44,7 +44,7 @@ export function RecorridoPestana({ tecnicoId }: { tecnicoId: number }) {
             <ChevronRightIcon />
           </Button>
           {fecha !== hoy && (
-            <Button variant="ghost" size="sm" onClick={() => setFecha(hoy)}>Hoy</Button>
+            <Button variant="ghost" size="sm" className="shrink-0 px-2" onClick={() => setFecha(hoy)}>Hoy</Button>
           )}
           {consulta.isFetching && <Loader2Icon className="ml-1 size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Actualizando" />}
         </div>
