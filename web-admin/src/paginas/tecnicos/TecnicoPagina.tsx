@@ -10,7 +10,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { AvatarEstado, EstadoChip } from '@/components/EstadoChip'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,9 @@ export default function TecnicoPagina() {
 }
 
 function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
+  const [params] = useSearchParams()
+  const fechaInicial = /^\d{4}-\d{2}-\d{2}$/.test(params.get('fecha') ?? '') ? params.get('fecha')! : undefined
+  const horaInicial = params.get('hora') ? new Date(params.get('hora')!).getTime() || undefined : undefined
   const [editando, setEditando] = useState(false)
   const [pin, setPin] = useState(false)
   const reactivar = useGuardarTecnico(t.id)
@@ -117,7 +120,7 @@ function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
         </TabsList>
 
         <TabsContent value="recorrido" className="mt-4">
-          <RecorridoPestana tecnicoId={t.id} />
+          <RecorridoPestana tecnicoId={t.id} fechaInicial={fechaInicial} horaInicial={horaInicial} />
         </TabsContent>
 
         <TabsContent value="datos" className="mt-4 grid gap-4 lg:grid-cols-2">

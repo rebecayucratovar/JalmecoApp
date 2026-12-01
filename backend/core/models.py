@@ -34,6 +34,9 @@ class Configuracion(models.Model):
     # ducto del ascensor se pierde la señal durante un mantenimiento (dura hasta ~30 min).
     sin_conexion_min = models.IntegerField(default=30, validators=[MinValueValidator(3), MaxValueValidator(120)])
     bateria_baja_pct = models.IntegerField(default=15, validators=[MinValueValidator(5), MaxValueValidator(50)])
+    # "Parada fuera de lugar": quieto N minutos donde no hay lugar autorizado (0 = sin alerta; la
+    # pantalla Revisión usa el mismo mínimo, o 20 min si está en 0)
+    parada_fuera_min = models.IntegerField(default=30, validators=[MaxValueValidator(240)])
     # A quién se envían las alertas por correo (separados por coma). Vacío = a todos los
     # administradores activos.
     alertas_correos = models.TextField(blank=True, default='')
@@ -57,6 +60,8 @@ class Configuracion(models.Model):
                                    name='configuracion_sin_conexion_rango'),
             models.CheckConstraint(condition=Q(bateria_baja_pct__gte=5, bateria_baja_pct__lte=50),
                                    name='configuracion_bateria_baja_rango'),
+            models.CheckConstraint(condition=Q(parada_fuera_min=0) | Q(parada_fuera_min__gte=10, parada_fuera_min__lte=240),
+                                   name='configuracion_parada_fuera_rango'),
         ]
 
     def __str__(self):

@@ -108,7 +108,7 @@ CREATE TABLE alerta (
     tipo          VARCHAR(30)  NOT NULL
                   CHECK (tipo IN ('sin_conexion','bateria_baja','verificacion_no_realizada',
                                   'cambio_equipo','seguimiento_detenido',
-                                  'salida_no_marcada')),
+                                  'salida_no_marcada','parada_fuera')),
     mensaje       TEXT,
     nivel         VARCHAR(12)  NOT NULL DEFAULT 'advertencia'
                   CHECK (nivel IN ('info','advertencia','critico')),
@@ -157,6 +157,8 @@ CREATE TABLE configuracion (
                              CHECK (sin_conexion_min BETWEEN 3 AND 120),
     bateria_baja_pct         INT NOT NULL DEFAULT 15    -- alerta al bajar de N % (1 por jornada)
                              CHECK (bateria_baja_pct BETWEEN 5 AND 50),
+    parada_fuera_min         INT NOT NULL DEFAULT 30    -- quieto N min fuera de un lugar autorizado; 0 = sin alerta
+                             CHECK (parada_fuera_min = 0 OR parada_fuera_min BETWEEN 10 AND 240),
     alertas_correos          TEXT NOT NULL DEFAULT '',  -- destinatarios (coma); vacío = admins activos
     odoo_ultima_sync_ok      TIMESTAMPTZ                -- última sincronización correcta (se pisa)
 );
@@ -167,10 +169,45 @@ CREATE TABLE configuracion (
 CREATE TABLE sincronizacion_odoo (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     fecha      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    tipo       VARCHAR(15) NOT NULL CHECK (tipo IN ('asistencia','empleados','espejo')),
+    tipo       VARCHAR(15) NOT NULL CHECK (tipo IN ('asistencia','empleados','lugares','espejo')),
     resultado  VARCHAR(10) NOT NULL CHECK (resultado IN ('ok','error')),
     registros  INT         NOT NULL DEFAULT 0,
     mensaje    TEXT                                     -- detalle del error
+);
+
+-- ---------------------------------------------------------------------
+--  lugar — lugares autorizados (clientes de Odoo, oficina, almacén, proveedores…)
+-- ---------------------------------------------------------------------
+CREATE TABLE lugar (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre           VARCHAR(200) NOT NULL,
+    tipo             VARCHAR(30)  NOT NULL DEFAULT 'otro'
+                     CHECK (tipo IN ('cliente_mantenimiento','cliente_instalacion','oficina','almacen','proveedor','otro')),
+    ciudad           VARCHAR(60)  NOT NULL DEFAULT '',
+    direccion        VARCHAR(300) NOT NULL DEFAULT '',
+    punto            GEOGRAPHY(Point, 4326),            -- NULL = sin ubicación
+    radio_m          SMALLINT     NOT NULL DEFAULT 150 CHECK (radio_m BETWEEN 30 AND 2000),
+    activo           BOOLEAN      NOT NULL DEFAULT TRUE,
+    ubicacion        VARCHAR(12)  NOT NULL DEFAULT 'sin_datos' CHECK (ubicacion IN ('ok','pendiente','sin_datos')),
+    enlace_mapa      TEXT         NOT NULL DEFAULT '',  -- enlace de Google Maps de Odoo
+    intentos_ubicar  SMALLINT     NOT NULL DEFAULT 0,
+    odoo_partner_id  INT UNIQUE,                        -- res.partner (clientes importados)
+    creado_en        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    actualizado_en   TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+--  parada_revisada — paradas fuera de lugar marcadas como justificadas
+-- ---------------------------------------------------------------------
+CREATE TABLE parada_revisada (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tecnico_id      INT         NOT NULL REFERENCES tecnico(id) ON DELETE CASCADE,
+    inicio          TIMESTAMPTZ NOT NULL,              -- la parada se identifica por persona + inicio
+    fin             TIMESTAMPTZ NOT NULL,
+    punto           GEOGRAPHY(Point, 4326) NOT NULL,
+    nota            VARCHAR(300) NOT NULL DEFAULT '',
+    revisada_por_id INT REFERENCES administrador(id) ON DELETE SET NULL,
+    revisada_en     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- =====================================================================

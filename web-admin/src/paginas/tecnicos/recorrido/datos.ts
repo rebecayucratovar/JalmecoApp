@@ -16,6 +16,10 @@ export interface Parada {
   inicio: string
   fin: string
   duracion_min: number
+  /** Solo si hay lugares cargados: dónde cayó (null = fuera de los lugares autorizados). */
+  lugar?: { id: number; nombre: string; tipo: string } | null
+  cercano?: { id: number; nombre: string; distancia_m: number } | null
+  justificada?: { id: number; nota: string; por: string | null; en: string } | null
 }
 
 export interface Recorrido {

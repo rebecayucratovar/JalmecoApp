@@ -244,7 +244,11 @@ El recorrido de un día (por defecto hoy, hora de La Paz) — mapa, línea de ti
     "resumen": { "en_jornada_min": 482, "en_paradas_min": 95, "paradas": 2, "distancia_km": 14.8,
                  "puntos": 412 },
     "puntos":  [ { "lat": …, "lng": …, "hora": "…", "velocidad": 28.4, "bateria": 81 }, … ],
-    "paradas": [ { "lat": …, "lng": …, "inicio": "…", "fin": "…", "duracion_min": 14 }, … ],
+    "paradas": [ { "lat": …, "lng": …, "inicio": "…", "fin": "…", "duracion_min": 14,
+                   // solo si hay lugares autorizados cargados:
+                   "lugar": { "id": 5, "nombre": "Torre Girasoles", "tipo": "cliente_mantenimiento" } | null,
+                   "cercano": { "id": 9, "nombre": "…", "distancia_m": 640 } | null,   // si está fuera (≤ 3 km)
+                   "justificada": { "id": 3, "nota": "…", "por": "Ana", "en": "…" } | null }, … ],
     "pausas":  []   // ya no hay franjas fijas: el panel reconoce el almuerzo entre dos jornadas
   }
 ```
@@ -268,6 +272,57 @@ que no vienen se muestran tachados ("sin jornada").
               { "fecha": "2026-11-28", "ubicaciones": 0 } ] }  // jornada sin puntos (app cerrada…)
 ```
 - `mes` inválido → 400 `DATOS_INVALIDOS`.
+
+### GET /lugares  ·  POST /lugares  ·  PATCH /lugares/{id}  ·  DELETE /lugares/{id}
+Lugares autorizados: una parada dentro del radio de un lugar activo y ubicado es "autorizada".
+```
+GET ← { "conteo": { "total": 640, "activos": 630, "ubicados": 590, "por_ubicar": 25, "sin_ubicacion": 15 },
+        "lugares": [ { "id": 5, "nombre": "Torre Girasoles", "tipo": "cliente_mantenimiento", "ciudad": "La Paz",
+                       "direccion": "Av. Arce 2000", "lat": -16.51, "lng": -68.12, "radio_m": 150, "activo": true,
+                       "ubicacion": "ok",             // ok | pendiente (enlace corto por abrir) | sin_datos
+                       "enlace_mapa": "https://maps.app.goo.gl/…", "origen": "odoo", "odoo_partner_id": 812,
+                       "actualizado_en": "…" }, … ] }
+POST/PATCH → { "nombre", "tipo", "ciudad", "direccion", "radio_m" (30–2000), "activo",
+               "lat"/"lng" (null = sin ubicación)  ó  "enlace": "-16.5, -68.1" | enlace de Google Maps (también corto) }
+```
+- Tipos: `cliente_mantenimiento`, `cliente_instalacion`, `oficina`, `almacen`, `proveedor`, `otro`.
+- Coordenadas fuera de Bolivia → 400. Sin ciudad, se deduce de las coordenadas.
+- DELETE de un lugar de Odoo → 400 `LUGAR_DE_ODOO` (se desactiva; si no, se volvería a importar).
+
+### POST /lugares/importar-odoo
+Trae ya los clientes de mantenimiento e instalación de Odoo, de todas las ciudades (solo lectura de
+`res.partner`; el worker lo repite cada 12 h). No pisa la ubicación corregida a mano, el radio, el tipo
+ni "activo". Los enlaces cortos de Google Maps los abre el worker de a 10 por minuto.
+```
+← { "creados": 12, "actualizados": 620, "ubicados": 590, "por_ubicar": 25, "sin_ubicacion": 15 }
+```
+Error de Odoo → 502 `ODOO_ERROR`.
+
+### GET /revision?desde=AAAA-MM-DD&hasta=AAAA-MM-DD
+Ranking de paradas fuera de lugares autorizados (por defecto los últimos 7 días; máx. 31). Cuenta las
+paradas de al menos `minimo_min` minutos.
+```
+← { "desde": "2026-11-23", "hasta": "2026-11-29", "minimo_min": 30, "lugares_ubicados": 590,
+    "ranking": [ { "tecnico": { "id": 12, "nombre": "…", "cargo": "…", "codigo": "JAL-1021", "activo": true },
+                   "paradas": 7, "minutos": 494, "pendientes": 5, "minutos_pendientes": 380 }, … ] }
+```
+- Ordenado por `minutos_pendientes` (sin justificar). `lugares_ubicados: 0` → no hay con qué comparar.
+
+### GET /revision/tecnicos/{id}?desde=&hasta=
+```
+← { "desde": "…", "hasta": "…", "minimo_min": 30, "tecnico": { "id": 12, "nombre": "…", "cargo": "…" },
+    "paradas": [ { "fecha": "2026-11-23", "inicio": "…", "fin": "…", "duracion_min": 88, "lat": …, "lng": …,
+                   "cercano": { "id": 9, "nombre": "…", "distancia_m": 1300 } | null,
+                   "justificada": { "id": 3, "nota": "Compra de repuestos", "por": "Ana", "en": "…" } | null }, … ] }
+```
+
+### POST /revision/justificar  ·  DELETE /revision/justificaciones/{id}
+```
+POST → { "tecnico": 12, "inicio": "…", "fin": "…", "lat": …, "lng": …, "nota": "Compra de repuestos" }
+← 201 { "id": 3, "nota": "…", "por": "Ana", "en": "…" }
+```
+- Las paradas se recalculan al consultar: la justificación vale para la parada de esa persona que
+  empiece ±5 min de `inicio`. "Agregar lugar" (POST /lugares) en cambio autoriza todas las paradas ahí.
 
 ### GET /tecnicos/{id}/historial
 Lista de jornadas pasadas con resumen (fecha, horas en campo, distancia…).
@@ -296,8 +351,9 @@ GET /alertas?estado=nueva&tipo=sin_conexion&tecnico=12&desde=AAAA-MM-DD&hasta=AA
 - Sin ubicación del técnico (el botón 📍 abre `/mapa?tecnico=12` si `en_jornada`).
 
 Tipos: `sin_conexion`, `bateria_baja`, `verificacion_no_realizada`, `cambio_equipo`,
-`seguimiento_detenido`, `salida_no_marcada`. `sin_conexion`, `bateria_baja` y `salida_no_marcada`
-las crea el worker (sin conexión: una por cada corte, sin contar el almuerzo; batería baja: una por
+`seguimiento_detenido`, `salida_no_marcada`, `parada_fuera`. `sin_conexion`, `bateria_baja`,
+`salida_no_marcada` y `parada_fuera` las crea el worker (parada fuera: quieto `parada_fuera_min` minutos
+donde no hay un lugar autorizado, una por parada; sin lugares cargados no se crea) (sin conexión: una por cada corte, sin contar el almuerzo; batería baja: una por
 jornada; salida no marcada: al cerrar sola una jornada abierta pasado el fin del horario + 2 h). En el MVP el aviso al admin es por **correo** (SMS/WhatsApp: Fase 2).
 
 ### POST /alertas/correo-prueba
@@ -328,6 +384,7 @@ Configuración del sistema (pantalla Configuración). `PUT` acepta solo los camp
     "gps_intervalo_seg": 120,         // 30–900
     "sin_conexion_min": 30,           // 3–120
     "bateria_baja_pct": 15,           // 5–50
+    "parada_fuera_min": 30,           // 0 (sin alerta) o 10–240; la Revisión usa este mínimo (20 si es 0)
     "alertas_correos": "a@x.com, b@x.com",   // vacío = administradores activos
     "alertas_destinatarios": ["a@x.com", "b@x.com"],   // solo lectura: a quién llegan hoy
     "correo_activo": false,           // solo lectura: hay SMTP en backend/.env

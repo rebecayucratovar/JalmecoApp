@@ -435,3 +435,9 @@ def tarea_asistencia_ahora(odoo):
 
 def tarea_empleados():
     return _tarea(SincronizacionOdoo.Tipo.EMPLEADOS, actualizar_empleados)
+
+
+def tarea_lugares():
+    """Clientes de Odoo → lugares autorizados (solo lectura; 2 consultas). Cada 12 h."""
+    from lugares.odoo import importar_clientes
+    return _tarea(SincronizacionOdoo.Tipo.LUGARES, lambda odoo: importar_clientes(odoo)['creados'])

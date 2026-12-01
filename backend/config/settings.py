@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'verificaciones',
     'core',
     'odoo_sync',
+    'lugares',
 ]
 
 MIDDLEWARE = [

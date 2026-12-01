@@ -8,6 +8,7 @@ from django.utils import timezone
 class SincronizacionTipo(models.TextChoices):
     ASISTENCIA = 'asistencia', 'Asistencia'  # hr.attendance → abrir/cerrar jornadas
     EMPLEADOS = 'empleados', 'Empleados'  # hr.employee → importar personal y cargo
+    LUGARES = 'lugares', 'Lugares'  # res.partner (clientes) → lugares autorizados
     ESPEJO = 'espejo', 'Espejo'  # subir última ubicación al empleado (Fase 2)
 
 

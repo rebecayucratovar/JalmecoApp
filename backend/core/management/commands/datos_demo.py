@@ -5,7 +5,8 @@ con recorridos de las últimas semanas y la jornada de hoy.
     python manage.py datos_demo            # (re)carga los datos de prueba
     python manage.py datos_demo --borrar   # los quita
 
-Solo toca a las personas con usuario "demo.*". No corre con DEBUG=False (producción).
+Solo toca a las personas con usuario "demo.*" y a los lugares "… (prueba)". No corre con DEBUG=False
+(producción).
 """
 import random
 from datetime import datetime, time, timedelta
@@ -18,6 +19,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from jornadas.models import Jornada
+from lugares.models import Lugar
 from ubicaciones.models import Ubicacion
 from usuarios.models import Tecnico, TecnicoEstado
 
@@ -49,6 +51,10 @@ LUGARES = {
     },
 }
 
+# Destinos que NO son lugares autorizados (para ver la pantalla Revisión)
+NO_AUTORIZADOS = {'Ceja de El Alto', 'San Pedro', 'Sacaba', 'Sarco', 'Plan 3000', 'Urubó'}
+SUFIJO_LUGAR = ' (prueba)'
+
 PERSONAS = [
     ('demo.lucia.quispe', 'Lucía Quispe Mamani', 'Técnico de mantenimiento', 'La Paz', 'Samsung A15'),
     ('demo.marco.choque', 'Marco Choque Apaza', 'Técnico instalador', 'La Paz', 'Samsung A25'),
@@ -72,10 +78,12 @@ class Command(BaseCommand):
         with transaction.atomic():
             n = Tecnico.objects.filter(usuario__startswith=PREFIJO).count()
             Tecnico.objects.filter(usuario__startswith=PREFIJO).delete()
+            Lugar.objects.filter(nombre__endswith=SUFIJO_LUGAR, odoo_partner_id__isnull=True).delete()
             if borrar:
                 self.stdout.write(f'Borradas {n} personas de prueba (con sus jornadas y ubicaciones).')
                 return
             ahora = timezone.now()
+            cargar_lugares()
             total = 0
             for k, (usuario, nombre, cargo, ciudad, modelo) in enumerate(PERSONAS):
                 t = Tecnico.objects.create(
@@ -92,6 +100,25 @@ def bateria(h):
     local = h.astimezone(LP)
     horas = local.hour + local.minute / 60 - 8
     return max(8, min(100, round(98 - horas * 6.3)))
+
+
+def cargar_lugares():
+    tipos = [Lugar.Tipo.CLIENTE_MANTENIMIENTO, Lugar.Tipo.CLIENTE_MANTENIMIENTO, Lugar.Tipo.CLIENTE_INSTALACION]
+    for ciudad, lugares in LUGARES.items():
+        for k, (nombre, (lat, lng)) in enumerate(lugares.items()):
+            if nombre in NO_AUTORIZADOS:
+                continue
+            tipo = Lugar.Tipo.OFICINA if k == 0 else tipos[k % 3]
+            Lugar.objects.create(nombre=f'{nombre}{SUFIJO_LUGAR}', tipo=tipo, ciudad=ciudad,
+                                 punto=Point(lng, lat, srid=4326), ubicacion=Lugar.Ubicacion.OK,
+                                 radio_m=200 if tipo == Lugar.Tipo.OFICINA else 150)
+    # Un proveedor, uno por ubicar y uno sin ubicación (para ver cómo se muestran)
+    Lugar.objects.create(nombre=f'Ferretería Industrial{SUFIJO_LUGAR}', tipo=Lugar.Tipo.PROVEEDOR, ciudad='La Paz',
+                         punto=Point(-68.1360, -16.4970, srid=4326), ubicacion=Lugar.Ubicacion.OK)
+    Lugar.objects.create(nombre=f'Edificio Torre Azul{SUFIJO_LUGAR}', tipo=Lugar.Tipo.CLIENTE_MANTENIMIENTO,
+                         ciudad='Santa Cruz', ubicacion=Lugar.Ubicacion.SIN_DATOS, direccion='Av. Beni, 3.er anillo')
+    Lugar.objects.create(nombre=f'Hotel Cochabamba Plaza{SUFIJO_LUGAR}', tipo=Lugar.Tipo.CLIENTE_INSTALACION,
+                         ciudad='Cochabamba', ubicacion=Lugar.Ubicacion.SIN_DATOS, direccion='Calle Baptista')
 
 
 class Generador:

@@ -69,12 +69,22 @@ Flutter NO va en Docker. Backend + DB sí (incluye las librerías de mapas GDAL/
 - **parada:** reservada (Fase 2: direcciones/zonas). Hoy las paradas se calculan al consultar el
   recorrido (`ubicaciones/recorrido.py`: ≤ 100 m durante ≥ 5 min; filtra lecturas falsas del GPS).
 - **alerta:** sin_conexion, bateria_baja, verificacion_no_realizada, cambio_equipo,
-  seguimiento_detenido, salida_no_marcada. MVP: aviso al admin por correo (SMS/WhatsApp de pago → Fase 2).
+  seguimiento_detenido, salida_no_marcada, parada_fuera. MVP: aviso al admin por correo (SMS/WhatsApp de pago → Fase 2).
 - **verificacion:** solicitudes de huella (tecnico, jornada, solicitada_en, respondida_en,
   resultado: exito / no_realizada, punto donde confirmó).
 - **sincronizacion_odoo:** historial (solo corridas con registros o con error). La "última
   sincronización OK" es un solo dato en `configuracion.odoo_ultima_sync_ok`.
-- **zona (Fase 2, no ahora):** geocercas para "En sucursal" y "En punto de trabajo".
+- **lugar** (app `lugares`): lugares autorizados con punto + radio (150 m por defecto): clientes de
+  mantenimiento e instalación importados de Odoo (todas las ciudades, solo lectura de `res.partner`)
+  más oficina, almacén, proveedores y otros cargados a mano. Ubicación: partner_latitude/longitude →
+  coordenadas en el enlace de Google Maps (`x_studio_google_maps_1`) → enlace corto (lo abre el worker,
+  10/min) → "sin ubicación" (se carga en el panel). La importación no pisa lo corregido a mano.
+- **parada_revisada:** paradas fuera de lugar justificadas por el admin (persona + inicio ± 5 min).
+- Pantallas **Revisión** (ranking semanal de paradas fuera de lugar ≥ `parada_fuera_min`, o 20 min si
+  la alerta está apagada; acciones Justificada / Agregar lugar / Ver recorrido) y **Lugares**.
+  "En sucursal"/"En punto de trabajo" como estados en vivo siguen en Fase 2.
+- Datos de prueba (solo desarrollo): `manage.py datos_demo` (personal "demo.*" y lugares "(prueba)" en
+  La Paz, Cochabamba y Santa Cruz) y `datos_demo --borrar`. No corre con DEBUG=False.
 
 Celular: **asignado** = `celular_modelo` (lo carga el admin, ej. "Samsung A15") y
 `celular_numero` (+591, del Excel). **Detectado** = `equipo_id` (Android ID) + `equipo_modelo`
@@ -133,7 +143,9 @@ alerta; si luego llega otro `equipo_id` → alerta `cambio_equipo`. Sin IMEI (An
   sortea huellas (cantidad al azar 0–máximo por persona y día; prob. faltan/minutos útiles hasta el
   fin del horario; separación 60 min; nunca en los primeros 10 min) y revisa "Sin conexión" (`sin_conexion_min`, el almuerzo
   marcado no cuenta porque la jornada está cerrada; 30 min por defecto porque en el ducto del ascensor se pierde la señal hasta
-  ~30 min); cada 5 min "Batería baja" (`bateria_baja_pct`, 1 por jornada); cada 1 min un correo
+  ~30 min); cada 5 min "Batería baja" (`bateria_baja_pct`, 1 por jornada); cada 2 min "Parada fuera de lugar"
+  (`parada_fuera_min`, 0 = apagada; sin lugares no hace nada); cada 1 min abre 10 enlaces cortos de Google
+  Maps de lugares por ubicar; Odoo: clientes → lugares cada 12 h; cada 1 min un correo
   con las alertas nuevas a `alertas_correos` (vacío = admins activos; SMTP en `.env`); cada 24 h
   la retención; Odoo: asistencia cada `odoo_sync_min` y datos del personal cada 1 h (sin
   credenciales en `.env` no hace nada). La configuración se edita en el panel

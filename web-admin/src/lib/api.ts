@@ -96,6 +96,14 @@ export class Api {
     return this.pedir<T>(ruta, { metodo: 'PUT', cuerpo })
   }
 
+  patch<T>(ruta: string, cuerpo?: unknown) {
+    return this.pedir<T>(ruta, { metodo: 'PATCH', cuerpo })
+  }
+
+  delete<T = null>(ruta: string) {
+    return this.pedir<T>(ruta, { metodo: 'DELETE' })
+  }
+
   async pedir<T>(ruta: string, opciones: OpcionesPedido = {}): Promise<T> {
     const respuesta = await this.enviar(ruta, opciones)
     if (respuesta.status === 401 && !opciones.publico) {

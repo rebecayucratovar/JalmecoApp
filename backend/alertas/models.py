@@ -10,6 +10,7 @@ class AlertaTipo(models.TextChoices):
     CAMBIO_EQUIPO = 'cambio_equipo', 'Cambio de equipo'
     SEGUIMIENTO_DETENIDO = 'seguimiento_detenido', 'Seguimiento detenido'
     SALIDA_NO_MARCADA = 'salida_no_marcada', 'Salida no marcada'
+    PARADA_FUERA = 'parada_fuera', 'Parada fuera de lugar'  # quieto donde no hay lugar autorizado
 
 
 class AlertaNivel(models.TextChoices):
@@ -25,7 +26,7 @@ class AlertaEstado(models.TextChoices):
 
 class Alerta(models.Model):
     """Alertas para el panel (sin conexión, batería baja, huella, cambio de equipo, seguimiento detenido,
-    salida no marcada)."""
+    salida no marcada, parada fuera de lugar)."""
 
     Tipo = AlertaTipo
     Nivel = AlertaNivel

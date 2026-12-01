@@ -4,6 +4,7 @@ import {
   DoorOpenIcon,
   FingerprintIcon,
   LocateOffIcon,
+  MapPinOffIcon,
   SmartphoneIcon,
   WifiOffIcon,
   type LucideIcon,
@@ -11,7 +12,7 @@ import {
 
 import { useSesion } from './sesion'
 
-export type TipoAlerta = 'sin_conexion' | 'bateria_baja' | 'verificacion_no_realizada' | 'cambio_equipo' | 'seguimiento_detenido' | 'salida_no_marcada'
+export type TipoAlerta = 'sin_conexion' | 'bateria_baja' | 'verificacion_no_realizada' | 'cambio_equipo' | 'seguimiento_detenido' | 'salida_no_marcada' | 'parada_fuera'
 
 export const TIPOS_ALERTA: Record<TipoAlerta, { etiqueta: string; icono: LucideIcon; color: string }> = {
   sin_conexion: { etiqueta: 'Sin conexión', icono: WifiOffIcon, color: '#dc2626' },
@@ -20,6 +21,7 @@ export const TIPOS_ALERTA: Record<TipoAlerta, { etiqueta: string; icono: LucideI
   cambio_equipo: { etiqueta: 'Cambio de equipo', icono: SmartphoneIcon, color: '#0185b6' },
   seguimiento_detenido: { etiqueta: 'Seguimiento detenido', icono: LocateOffIcon, color: '#dc2626' },
   salida_no_marcada: { etiqueta: 'Salida no marcada', icono: DoorOpenIcon, color: '#b45309' },
+  parada_fuera: { etiqueta: 'Parada fuera de lugar', icono: MapPinOffIcon, color: '#c2410c' },
 }
 
 export function infoTipo(tipo: string) {

@@ -132,6 +132,8 @@ def recorrido_del_dia(tecnico, fecha, ahora=None):
              .values_list('punto', 'registrado_en', 'velocidad', 'bateria'))
     puntos = limpiar([Punto(lat=p.y, lng=p.x, hora=t, velocidad=v, bateria=b) for p, t, v, b in filas])
     paradas = calcular_paradas(puntos)
+    from lugares.servicios import anotar_paradas_del_dia  # (evita la importación circular)
+    paradas = anotar_paradas_del_dia(tecnico.id, paradas)
 
     # Tiempo en jornada (el almuerzo marcado en Odoo queda entre dos jornadas: no cuenta) y en paradas
     en_jornada = timedelta(0)

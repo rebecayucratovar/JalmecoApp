@@ -151,7 +151,7 @@ export function SeccionGps({ config }: Props) {
 // ---------- Alertas ----------
 
 export function SeccionAlertas({ config }: Props) {
-  const b = useBorrador(config, ['sin_conexion_min', 'bateria_baja_pct', 'alertas_correos'] as const)
+  const b = useBorrador(config, ['sin_conexion_min', 'bateria_baja_pct', 'parada_fuera_min', 'alertas_correos'] as const)
   const escritos = listaCorreos(b.borrador.alertas_correos)
   const destinatarios = b.sucio ? (escritos.length ? escritos : null) : config.alertas_destinatarios
   const prueba = useCorreoPrueba()
@@ -167,6 +167,9 @@ export function SeccionAlertas({ config }: Props) {
         <CampoNumero id="bateria_baja_pct" etiqueta="“Batería baja” por debajo de" unidad="%" min={5} max={50}
           valor={b.borrador.bateria_baja_pct} alCambiar={(v) => b.cambiar('bateria_baja_pct', v)} error={b.errores.bateria_baja_pct}
           ayuda="Una vez por jornada." />
+        <CampoNumero id="parada_fuera_min" etiqueta="“Parada fuera de lugar” después de" unidad="min" min={0} max={240}
+          valor={b.borrador.parada_fuera_min} alCambiar={(v) => b.cambiar('parada_fuera_min', v)} error={b.errores.parada_fuera_min}
+          ayuda="Quieto donde no hay un lugar autorizado. 0 = sin alerta (la Revisión usa 20 min)." />
       </div>
       <Nota>
         30 minutos es lo recomendado para “Sin conexión”: dentro del ducto del ascensor el celular puede quedarse sin señal
@@ -231,7 +234,7 @@ export function SeccionAlertas({ config }: Props) {
 
 // ---------- Odoo y datos ----------
 
-const TIPOS_SYNC: Record<string, string> = { asistencia: 'Asistencia', empleados: 'Empleados', espejo: 'Ubicación a Odoo' }
+const TIPOS_SYNC: Record<string, string> = { asistencia: 'Asistencia', empleados: 'Empleados', lugares: 'Clientes → lugares', espejo: 'Ubicación a Odoo' }
 
 export function SeccionOdoo({ config }: Props) {
   const b = useBorrador(config, ['odoo_sync_min', 'retencion_meses'] as const)

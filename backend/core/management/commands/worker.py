@@ -15,6 +15,9 @@ Tareas (cada una aislada: si una falla, se registra el error y las demás siguen
 - Cierre de jornadas sin salida marcada (fin del horario + 2 h) cada 5 min
 - Odoo: asistencia → jornadas ............................. cada `odoo_sync_min` (1–10 min)
 - Odoo: datos del personal importado (nombre, cargo, baja) . cada 1 h
+- Odoo: clientes → lugares autorizados ...................... cada 12 h
+- Lugares: abrir enlaces cortos de Google Maps (10 por vez) . cada 1 min
+- Alerta "Parada fuera de lugar" .......................... cada 2 min
 (Las de Odoo no hacen nada mientras falten los datos de conexión en backend/.env.)
 """
 import logging
@@ -31,6 +34,8 @@ from alertas.servicios import revisar_bateria, revisar_sin_conexion
 from core.models import Configuracion
 from core.retencion import limpiar
 from jornadas.servicios import cerrar_olvidadas
+from lugares.odoo import ubicar_pendientes
+from lugares.servicios import revisar_paradas_fuera
 from odoo_sync import servicios as odoo
 from verificaciones import servicios as verificaciones
 
@@ -57,6 +62,9 @@ def _tareas():
         Tarea('odoo: asistencia', 60, odoo.tarea_asistencia),
         Tarea('salida no marcada', 300, cerrar_olvidadas),
         Tarea('odoo: personal', 3600, odoo.tarea_empleados),
+        Tarea('odoo: lugares', 12 * 3600, odoo.tarea_lugares),
+        Tarea('lugares: ubicar enlaces', 60, ubicar_pendientes),
+        Tarea('parada fuera de lugar', 120, revisar_paradas_fuera),
         Tarea('retención', 24 * 3600, lambda: limpiar(Configuracion.actual().retencion_meses)),
     ]
 

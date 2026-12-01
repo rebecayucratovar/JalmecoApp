@@ -20,9 +20,10 @@ import { LineaTiempo } from './LineaTiempo'
 import { MapaRecorrido, puntosDelTramo, type Enfoque } from './MapaRecorrido'
 import { Reproductor, type Velocidad } from './Reproductor'
 
-export function RecorridoPestana({ tecnicoId }: { tecnicoId: number }) {
+/** `fechaInicial` / `horaInicial` (ms): para abrir un día con una parada ya elegida (desde Revisión). */
+export function RecorridoPestana({ tecnicoId, fechaInicial, horaInicial }: { tecnicoId: number; fechaInicial?: string; horaInicial?: number }) {
   const hoy = hoyLaPaz()
-  const [fecha, setFecha] = useState(hoy)
+  const [fecha, setFecha] = useState(fechaInicial && fechaInicial <= hoy ? fechaInicial : hoy)
   const consulta = useRecorrido(tecnicoId, fecha)
 
   return (
@@ -68,7 +69,7 @@ export function RecorridoPestana({ tecnicoId }: { tecnicoId: number }) {
           <p className="text-sm text-muted-foreground">Solo se registra la ubicación entre la entrada y la salida.</p>
         </div>
       ) : (
-        <Vista key={`${tecnicoId}-${fecha}`} r={consulta.data} fecha={fecha} />
+        <Vista key={`${tecnicoId}-${fecha}`} r={consulta.data} fecha={fecha} hora={fecha === fechaInicial ? horaInicial : undefined} />
       )}
     </div>
   )
@@ -98,16 +99,26 @@ function Resumen({ r }: { r: Recorrido }) {
 
 const ms = (iso: string) => new Date(iso).getTime()
 
-function Vista({ r, fecha }: { r: Recorrido; fecha: string }) {
+function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; hora?: number }) {
   const eventos = useMemo(() => construirLinea(r), [r])
   const pasos = useMemo(() => construirPasos(eventos), [eventos])
   const desdeDia = r.puntos.length ? ms(r.puntos[0].hora) : 0
   const hastaDia = r.puntos.length ? ms(r.puntos[r.puntos.length - 1].hora) : 0
 
-  const [activo, setActivo] = useState<number | null>(null)
-  const [pasoActivo, setPasoActivo] = useState<number | null>(null)
-  const [enfoque, setEnfoque] = useState<{ e: Enfoque; n: number }>({ e: { tipo: 'todo' }, n: 0 })
-  const [horaRepro, setHoraRepro] = useState<number | null>(null)
+  // Abierto desde Revisión: la parada de esa hora ya elegida
+  const [inicial] = useState(() => {
+    if (horaPedida == null) return null
+    const k = pasos.findIndex((p) => p.tipo === 'parada' && p.inicio - 5 * 60_000 <= horaPedida && horaPedida <= p.fin)
+    const e = k >= 0 ? eventos[pasos[k].eventos[0]] : null
+    return e?.tipo === 'parada' ? { k, i: pasos[k].eventos[0], parada: e.parada, inicio: e.inicio } : null
+  })
+  const [activo, setActivo] = useState<number | null>(inicial?.i ?? null)
+  const [pasoActivo, setPasoActivo] = useState<number | null>(inicial?.k ?? null)
+  const [enfoque, setEnfoque] = useState<{ e: Enfoque; n: number }>({
+    e: inicial ? { tipo: 'punto', lat: inicial.parada.lat, lng: inicial.parada.lng } : { tipo: 'todo' },
+    n: 0,
+  })
+  const [horaRepro, setHoraRepro] = useState<number | null>(inicial?.inicio ?? null)
   const [reproduciendo, setReproduciendo] = useState(false)
   const [velocidad, setVelocidad] = useState<Velocidad>(5)
 

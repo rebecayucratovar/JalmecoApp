@@ -31,6 +31,7 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
     gps_intervalo_seg = serializers.IntegerField(**_rango(30, 900))
     sin_conexion_min = serializers.IntegerField(**_rango(3, 120))
     bateria_baja_pct = serializers.IntegerField(**_rango(5, 50))
+    parada_fuera_min = serializers.IntegerField(**_rango(0, 240))
     alertas_correos = serializers.CharField(allow_blank=True, max_length=2000)
     alertas_destinatarios = serializers.SerializerMethodField()
     correo_activo = serializers.SerializerMethodField()  # hay servidor SMTP en backend/.env
@@ -44,7 +45,7 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
             'horario_inicio', 'horario_fin', 'cierre_auto_horas',
             'verificaciones_por_dia', 'verificacion_limite_min',
             'gps_distancia_m', 'gps_intervalo_seg',
-            'sin_conexion_min', 'bateria_baja_pct', 'alertas_correos', 'alertas_destinatarios', 'correo_activo',
+            'sin_conexion_min', 'bateria_baja_pct', 'parada_fuera_min', 'alertas_correos', 'alertas_destinatarios', 'correo_activo',
             'retencion_meses', 'odoo_sync_min', 'espejo_odoo_min',
         ]
 
@@ -53,6 +54,11 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
 
     def get_correo_activo(self, config):
         return bool(settings.EMAIL_HOST)
+
+    def validate_parada_fuera_min(self, valor):
+        if 0 < valor < 10:
+            raise serializers.ValidationError('Usa 0 (sin alerta) o de 10 a 240 minutos.')
+        return valor
 
     def validate_alertas_correos(self, valor):
         """Acepta correos separados por coma, punto y coma, espacios o saltos de línea; guarda "a, b"."""

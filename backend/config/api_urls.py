@@ -5,6 +5,9 @@ from alertas.views import AlertasView, AtenderAlertaView, AtenderTodasView, Corr
 from core.inicio import DashboardView
 from core.views import ConfiguracionView
 from jornadas.views import MiEstadoView
+from lugares.views import (
+    ImportarLugaresView, JustificacionView, JustificarView, LugaresView, LugarView, RevisionTecnicoView, RevisionView,
+)
 from odoo_sync.views import (
     ImportarOdooView, OdooEmpleadosView, OdooEstadoView, OdooProbarView, OdooSincronizarView,
 )
@@ -46,6 +49,13 @@ urlpatterns = [
     path('alertas/correo-prueba', CorreoPruebaView.as_view(), name='alertas-correo-prueba'),
     path('alertas/atender-todas', AtenderTodasView.as_view(), name='alertas-atender-todas'),
     path('alertas/<int:pk>/atender', AtenderAlertaView.as_view(), name='alerta-atender'),
+    path('lugares', LugaresView.as_view(), name='lugares'),
+    path('lugares/importar-odoo', ImportarLugaresView.as_view(), name='lugares-importar-odoo'),
+    path('lugares/<int:pk>', LugarView.as_view(), name='lugar'),
+    path('revision', RevisionView.as_view(), name='revision'),
+    path('revision/tecnicos/<int:pk>', RevisionTecnicoView.as_view(), name='revision-tecnico'),
+    path('revision/justificar', JustificarView.as_view(), name='revision-justificar'),
+    path('revision/justificaciones/<int:pk>', JustificacionView.as_view(), name='revision-justificacion'),
     path('config', ConfiguracionView.as_view(), name='config'),
     path('odoo/estado', OdooEstadoView.as_view(), name='odoo-estado'),
     path('odoo/probar', OdooProbarView.as_view(), name='odoo-probar'),

@@ -1,4 +1,4 @@
-import { CarIcon, CircleDotIcon, EyeOffIcon, LogInIcon, LogOutIcon, UtensilsIcon, WifiOffIcon } from 'lucide-react'
+import { CarIcon, CheckIcon, CircleDotIcon, EyeOffIcon, LogInIcon, LogOutIcon, MapPinIcon, MapPinOffIcon, UtensilsIcon, WifiOffIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { hora } from '@/lib/formato'
@@ -50,6 +50,34 @@ function Icono({ children, className }: { children: React.ReactNode; className?:
   return <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', className)}>{children}</span>
 }
 
+/** Dónde fue la parada (solo si hay lugares autorizados cargados). */
+function LugarDeParada({ parada: p }: { parada: Extract<Evento, { tipo: 'parada' }>['parada'] }) {
+  if (p.lugar === undefined) return null
+  if (p.lugar) {
+    return (
+      <span className="mt-0.5 flex items-start gap-1 text-xs text-exito">
+        <MapPinIcon className="mt-px size-3 shrink-0" /> <span className="line-clamp-2">{p.lugar.nombre}</span>
+      </span>
+    )
+  }
+  if (p.justificada) {
+    return (
+      <span className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground">
+        <CheckIcon className="mt-px size-3 shrink-0" /> <span className="line-clamp-2">Justificada{p.justificada.nota ? `: ${p.justificada.nota}` : ''}</span>
+      </span>
+    )
+  }
+  return (
+    <span className="mt-0.5 flex items-start gap-1 text-xs text-aviso">
+      <MapPinOffIcon className="mt-px size-3 shrink-0" />
+      <span className="line-clamp-2">
+        Fuera de lugar autorizado
+        {p.cercano && <span className="text-muted-foreground"> · a {p.cercano.distancia_m >= 1000 ? `${(p.cercano.distancia_m / 1000).toLocaleString('es-BO', { maximumFractionDigits: 1 })} km` : `${p.cercano.distancia_m} m`} de {p.cercano.nombre}</span>}
+      </span>
+    </span>
+  )
+}
+
 function Contenido({ evento: e }: { evento: Evento }) {
   switch (e.tipo) {
     case 'entrada':
@@ -85,11 +113,12 @@ function Contenido({ evento: e }: { evento: Evento }) {
       return (
         <>
           <Icono className="bg-[#d97706] text-xs font-bold text-white">{e.numero}</Icono>
-          <span>
+          <span className="min-w-0">
             <span className="block text-sm font-medium">Parada</span>
             <span className="block text-sm tabular-nums">
               {hora(new Date(e.inicio))}–{hora(new Date(e.fin))} <span className="font-semibold">({duracion(minutos(e.inicio, e.fin))})</span>
             </span>
+            <LugarDeParada parada={e.parada} />
           </span>
         </>
       )

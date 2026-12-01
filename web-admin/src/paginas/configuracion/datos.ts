@@ -17,6 +17,7 @@ export interface Configuracion {
   gps_intervalo_seg: number
   sin_conexion_min: number
   bateria_baja_pct: number
+  parada_fuera_min: number
   alertas_correos: string
   /** Solo lectura: a quién llegan hoy (los de alertas_correos o los administradores). */
   alertas_destinatarios: string[]
