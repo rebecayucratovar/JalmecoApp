@@ -15,9 +15,10 @@ type Props = { config: Configuracion }
 // ---------- Horario y almuerzo ----------
 
 export function SeccionHorario({ config }: Props) {
-  const b = useBorrador(config, ['horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo'] as const)
+  const b = useBorrador(config, ['horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo', 'almuerzo_segun_marcaciones'] as const)
   const { horario_inicio: inicio, horario_fin: fin } = b.borrador
   const almuerzo = b.borrador.almuerzo ?? { inicio: '12:00', fin: '13:00' }
+  const porMarcaciones = b.borrador.almuerzo_segun_marcaciones
 
   return (
     <Tarjeta
@@ -25,7 +26,7 @@ export function SeccionHorario({ config }: Props) {
       descripcion="Horario laboral esperado y la pausa del almuerzo, en hora de La Paz."
       borrador={b}
     >
-      <BarraHorario inicio={inicio} fin={fin} almuerzo={almuerzo} />
+      <BarraHorario inicio={inicio} fin={fin} almuerzo={porMarcaciones ? null : almuerzo} />
 
       <div className="grid gap-5 xl:grid-cols-2 xl:gap-8">
       <div className="space-y-5">
@@ -44,16 +45,35 @@ export function SeccionHorario({ config }: Props) {
       </div>
       <div className="space-y-5">
 
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 text-sm font-medium">Almuerzo</legend>
-        <CampoHora id="almuerzo_inicio" etiqueta="Desde" valor={almuerzo.inicio} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, inicio: v })} />
-        <CampoHora id="almuerzo_fin" etiqueta="Hasta" valor={almuerzo.fin} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, fin: v })} />
-        {b.errores.almuerzo && <p className="text-xs text-destructive sm:col-span-2" role="alert">{b.errores.almuerzo}</p>}
-      </fieldset>
-      <Nota>
-        Por privacidad, durante el almuerzo la app <strong className="font-medium text-foreground">no registra la ubicación</strong> y
-        el servidor rechaza cualquier punto en esa franja. Tampoco se piden huellas ni cuenta para “Sin conexión”.
-      </Nota>
+      <Campo id="almuerzo_modo" etiqueta="Pausa de almuerzo" error={b.errores.almuerzo_segun_marcaciones}>
+        <Select value={porMarcaciones ? 'marcaciones' : 'franja'} onValueChange={(v) => b.cambiar('almuerzo_segun_marcaciones', v === 'marcaciones')}>
+          <SelectTrigger id="almuerzo_modo" className="h-10 w-full sm:w-80"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="marcaciones">Según las marcaciones de Odoo (recomendado)</SelectItem>
+            <SelectItem value="franja">Franja fija para todos</SelectItem>
+          </SelectContent>
+        </Select>
+      </Campo>
+      {porMarcaciones ? (
+        <Nota>
+          Se registra la ubicación <strong className="font-medium text-foreground">mientras la asistencia está abierta en Odoo</strong>.
+          Al marcar la salida al almuerzo se deja de registrar hasta la nueva entrada, a la hora que sea (p. ej. 14:00–15:00).
+          Quien tiene <strong className="font-medium text-foreground">horario continuo</strong> y no marca el almuerzo sigue registrándose.
+        </Nota>
+      ) : (
+        <>
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-3 text-sm font-medium">Franja del almuerzo</legend>
+            <CampoHora id="almuerzo_inicio" etiqueta="Desde" valor={almuerzo.inicio} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, inicio: v })} />
+            <CampoHora id="almuerzo_fin" etiqueta="Hasta" valor={almuerzo.fin} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, fin: v })} />
+            {b.errores.almuerzo && <p className="text-xs text-destructive sm:col-span-2" role="alert">{b.errores.almuerzo}</p>}
+          </fieldset>
+          <Nota>
+            Por privacidad, en esta franja la app <strong className="font-medium text-foreground">no registra la ubicación</strong> de
+            nadie (aunque tenga horario continuo) y el servidor rechaza cualquier punto. Tampoco se piden huellas ni cuenta para “Sin conexión”.
+          </Nota>
+        </>
+      )}
       </div>
       </div>
     </Tarjeta>
@@ -66,13 +86,13 @@ const minutos = (hhmm: string) => {
 }
 
 /** Dibujo del día (06:00–22:00): horario laboral con el almuerzo marcado. */
-function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; almuerzo: { inicio: string; fin: string } }) {
+function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; almuerzo: { inicio: string; fin: string } | null }) {
   const desde = 6 * 60
   const hasta = 22 * 60
   const pct = (hhmm: string) => `${Math.min(100, Math.max(0, ((minutos(hhmm) - desde) / (hasta - desde)) * 100))}%`
   const ancho = (a: string, b: string) => `calc(${pct(b)} - ${pct(a)})`
   const valido = /^\d\d:\d\d/.test(inicio) && /^\d\d:\d\d/.test(fin) && minutos(inicio) < minutos(fin)
-  const conAlmuerzo = valido && /^\d\d:\d\d/.test(almuerzo.inicio) && /^\d\d:\d\d/.test(almuerzo.fin) && minutos(almuerzo.inicio) < minutos(almuerzo.fin)
+  const conAlmuerzo = valido && almuerzo != null && /^\d\d:\d\d/.test(almuerzo.inicio) && /^\d\d:\d\d/.test(almuerzo.fin) && minutos(almuerzo.inicio) < minutos(almuerzo.fin)
 
   const rayado = 'bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_5px,var(--color-card)_5px_10px)]'
 
@@ -80,7 +100,7 @@ function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; 
     <div>
       <div className="relative h-7 overflow-hidden rounded-lg bg-muted" aria-hidden>
         {valido && <div className="absolute inset-y-0 bg-primary/80" style={{ left: pct(inicio), width: ancho(inicio, fin) }} />}
-        {conAlmuerzo && (
+        {conAlmuerzo && almuerzo && (
           <div className={cn('absolute inset-y-0 ring-1 ring-border', rayado)} style={{ left: pct(almuerzo.inicio), width: ancho(almuerzo.inicio, almuerzo.fin) }} />
         )}
       </div>
@@ -91,10 +111,14 @@ function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; 
         <li className="flex items-center gap-1.5">
           <span className="size-3 rounded-sm bg-primary/80" aria-hidden /> Horario laboral{valido && ` ${inicio}–${fin}`}
         </li>
-        <li className="flex items-center gap-1.5">
-          <span className={cn('size-3 rounded-sm ring-1 ring-border', rayado)} aria-hidden /> Almuerzo, sin rastreo
-          {conAlmuerzo && ` ${almuerzo.inicio}–${almuerzo.fin}`}
-        </li>
+        {almuerzo ? (
+          <li className="flex items-center gap-1.5">
+            <span className={cn('size-3 rounded-sm ring-1 ring-border', rayado)} aria-hidden /> Almuerzo, sin rastreo
+            {conAlmuerzo && ` ${almuerzo.inicio}–${almuerzo.fin}`}
+          </li>
+        ) : (
+          <li>Almuerzo: según la salida y la entrada marcadas en Odoo</li>
+        )}
       </ul>
     </div>
   )
@@ -112,12 +136,12 @@ export function SeccionHuella({ config }: Props) {
     >
       <div className="grid items-start gap-5 xl:grid-cols-2 xl:gap-8">
       <div className="grid gap-5 sm:grid-cols-2">
-        <Campo id="verificaciones_por_dia" etiqueta="Verificaciones por día" error={b.errores.verificaciones_por_dia}
-          ayuda="Por persona y por jornada. Siempre al menos 1.">
+        <Campo id="verificaciones_por_dia" etiqueta="Máximo de verificaciones por día" error={b.errores.verificaciones_por_dia}
+          ayuda={`A cada persona le tocan al azar entre 0 y ${b.borrador.verificaciones_por_dia} cada día: nadie sabe cuántas tendrá.`}>
           <Select value={String(b.borrador.verificaciones_por_dia)} onValueChange={(v) => b.cambiar('verificaciones_por_dia', Number(v))}>
             <SelectTrigger id="verificaciones_por_dia" className="h-10 w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{n === 1 ? '1 vez al día' : `${n} veces al día`}</SelectItem>)}
+              {[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{n === 1 ? 'Hasta 1 al día' : `Hasta ${n} al día`}</SelectItem>)}
             </SelectContent>
           </Select>
         </Campo>
@@ -127,8 +151,8 @@ export function SeccionHuella({ config }: Props) {
           ayuda="Si no confirma en ese tiempo, se crea la alerta “Verificación no realizada”." />
       </div>
       <Nota>
-        Los momentos se sortean dentro del horario laboral, separados al menos 60 minutos. Nunca durante el almuerzo
-        ni en los primeros 10 minutos después de marcar la entrada.
+        La cantidad de cada persona se sortea cada día (a unos 0, a otros 1 o 2). Los momentos se sortean dentro del
+        horario laboral, separados al menos 60 minutos, nunca en los primeros 10 minutos después de marcar la entrada.
       </Nota>
       </div>
     </Tarjeta>

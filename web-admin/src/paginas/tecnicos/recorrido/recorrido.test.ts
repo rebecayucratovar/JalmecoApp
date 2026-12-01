@@ -69,6 +69,25 @@ describe('línea de tiempo', () => {
     expect(eventos[eventos.length - 1].tipo).toBe('en_curso')
   })
 
+  it('almuerzo según marcaciones: el almuerzo corrido (14–15) se reconoce sin franja fija', () => {
+    const eventos = construirLinea(recorrido({
+      pausas: [],
+      jornadas: [
+        { id: 1, inicio: lp(8), fin: lp(14), estado: 'cerrada' },
+        { id: 2, inicio: lp(15), fin: lp(18), estado: 'cerrada' },
+      ],
+    }))
+    const almuerzo = eventos.filter((e) => e.tipo === 'pausa')
+    expect(almuerzo).toHaveLength(1)
+    expect(almuerzo[0]).toMatchObject({ nombre: 'Almuerzo', marcada: true, inicio: t(14), fin: t(15) })
+    expect(eventos.some((e) => e.tipo === 'salida' && e.almuerzo)).toBe(true)
+  })
+
+  it('horario continuo (sin marcar almuerzo): no aparece ningún almuerzo', () => {
+    const eventos = construirLinea(recorrido({ pausas: [], jornadas: [{ id: 1, inicio: lp(8), fin: lp(17), estado: 'cerrada' }] }))
+    expect(eventos.some((e) => e.tipo === 'pausa')).toBe(false)
+  })
+
   it('tramos se cortan en huecos de más de 20 min (no se dibuja a través del almuerzo)', () => {
     expect(tramos(recorrido().puntos).map((x) => x.length)).toEqual([3, 1, 1, 2, 1])
   })

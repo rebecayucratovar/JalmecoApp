@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// Notificación de ALTA prioridad "Confirma tu identidad": suena y aparece sobre cualquier app,
-/// aunque el celular esté bloqueado. Al tocarla se abre la app, que muestra la verificación.
+/// "Confirma tu identidad" como ALARMA: suena con el tono de alarma y SE REPITE hasta que la toque,
+/// vibra fuerte y se muestra en pantalla completa aunque el celular esté bloqueado (como una llamada).
+/// Al tocarla se abre la app, que muestra la verificación. Se quita sola al vencer el plazo.
 class AvisoVerificacion {
   static const _id = 7001;
   static final _plugin = FlutterLocalNotificationsPlugin();
@@ -26,12 +27,23 @@ class AvisoVerificacion {
         body: 'Toca para verificar con tu huella. Tienes $minutos min.',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            'verificacion',
+            // Canal NUEVO (Android no deja cambiar el sonido de un canal ya creado: el anterior
+            // "verificacion" sonaba una sola vez con el tono de notificación)
+            'verificacion_alarma',
             'Verificación de identidad',
-            channelDescription: 'Aviso para confirmar tu identidad con la huella durante la jornada.',
+            channelDescription: 'Alarma para confirmar tu identidad con la huella durante la jornada.',
             importance: Importance.max,
-            priority: Priority.high,
-            category: AndroidNotificationCategory.reminder,
+            priority: Priority.max,
+            category: AndroidNotificationCategory.alarm,
+            playSound: true,
+            sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+            enableVibration: true,
+            vibrationPattern: Int64List.fromList([0, 900, 500, 900, 500, 900]),
+            // FLAG_INSISTENT (4): el sonido se repite hasta que la toque o venza
+            additionalFlags: Int32List.fromList([4]),
+            fullScreenIntent: true, // pantalla completa con el celular bloqueado
+            visibility: NotificationVisibility.public,
             // Desaparece sola cuando vence el plazo
             timeoutAfter: segundosRestantes * 1000,
           ),

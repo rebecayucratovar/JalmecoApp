@@ -92,6 +92,8 @@ class ParadasTest(TestCase):
 
 class RecorridoEndpointTest(TestCase):
     def setUp(self):
+        from core.models import Configuracion
+        Configuracion.objects.update(almuerzo_segun_marcaciones=False)  # prueba la franja fija
         admin = Administrador.objects.create(nombre='Ana', email='ana@jalmeco.com', password_hash='x')
         self.auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(admin)["access"]}'}
         self.t = Tecnico.objects.create(usuario='juan', nombre='Juan')

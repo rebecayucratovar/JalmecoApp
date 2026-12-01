@@ -70,7 +70,8 @@ Flutter NO va en Docker. Backend + DB sí (incluye las librerías de mapas GDAL/
   recorrido (`ubicaciones/recorrido.py`: ≤ 100 m durante ≥ 5 min; filtra lecturas falsas del GPS).
 - **alerta:** sin_conexion, bateria_baja, verificacion_no_realizada, cambio_equipo,
   seguimiento_detenido, salida_no_marcada. MVP: aviso al admin por correo (SMS/WhatsApp de pago → Fase 2).
-- **franja_pausa:** ventanas sin rastreo (fila inicial: Almuerzo 12:00–13:00).
+- **franja_pausa:** ventanas sin rastreo (fila inicial: Almuerzo 12:00–13:00). Solo se aplica si
+  `configuracion.almuerzo_segun_marcaciones` es False (ver "Almuerzo / privacidad").
 - **verificacion:** solicitudes de huella (tecnico, jornada, solicitada_en, respondida_en,
   resultado: exito / no_realizada, punto donde confirmó).
 - **sincronizacion_odoo:** historial (solo corridas con registros o con error). La "última
@@ -113,20 +114,27 @@ alerta; si luego llega otro `equipo_id` → alerta `cambio_equipo`. Sin IMEI (An
 - **Sábados y feriados:** la jornada la abre cualquier marcación de Odoo, cualquier día. El horario
   (huellas, cierre automático) es el mismo todos los días; un horario distinto para el sábado
   queda pendiente si hace falta.
-- **Almuerzo / privacidad:** entre 12:00 y 13:00 (hora America/La_Paz) la app NO recolecta ni
-  guarda puntos, y el backend rechaza cualquier punto en esa franja. El personal además marca en
-  Odoo la salida al almuerzo y el regreso (tolerancia de la empresa: ~12:10 y 13:05; los atrasos
-  los descuenta Odoo/RR. HH., no este sistema) → quedan 2 jornadas; el recorrido muestra UN
-  "Almuerzo" en el hueco entre ellas si cae en la franja ±30 min (`recorrido/linea.ts`).
-- **Huella:** la app pide confirmar identidad con la huella del celular en momentos aleatorios,
-  ~2 veces al día (mínimo 1), vía notificación que abre la pantalla de verificación. Si no se
-  responde en ~3 min → alerta al supervisor. (Las huellas se controlan con otra app de la
+- **Almuerzo / privacidad:** por defecto **según las marcaciones de Odoo**
+  (`almuerzo_segun_marcaciones`): se registra mientras la asistencia está abierta; al marcar la
+  salida al almuerzo se deja de registrar hasta la nueva entrada (quedan 2 jornadas). Así funcionan
+  el **horario continuo** (no marca almuerzo: se registra también de 12 a 13) y el **almuerzo corrido**
+  (p. ej. 14:00–15:00). `core.pausas.franjas_activas()` devuelve [] en este modo. El recorrido muestra
+  UN "Almuerzo" en el primer hueco entre jornadas que empieza entre 10:30 y 16:30 y dura 15 min–3 h
+  (`recorrido/linea.ts`). Tolerancia de la empresa ~12:10 y 13:05 (los atrasos los descuenta
+  Odoo/RR. HH., no este sistema). Alternativa en Configuración: **franja fija** (12:00–13:00) en la que
+  la app no recolecta y el backend rechaza puntos, para todos.
+- **Huella:** la app pide confirmar identidad con la huella del celular en momentos aleatorios.
+  La CANTIDAD también es al azar: a cada persona le tocan cada día entre 0 y `verificaciones_por_dia`
+  (máximo, 2 por defecto), fija durante el día y distinta entre personas (`huellas_del_dia`, sale
+  de la SECRET_KEY: nadie puede predecirla). El aviso es una **alarma** (canal `verificacion_alarma`:
+  tono de alarma que se repite hasta tocarla, vibración y pantalla completa con el celular bloqueado)
+  que abre la pantalla de verificación. Si no se responde en ~3 min → alerta al supervisor. (Las huellas se controlan con otra app de la
   empresa, así que solo la del técnico real está registrada en su equipo.)
 - **Offline:** sin señal, los puntos se guardan en SQLite y se envían al reconectar. Se
   guardan aunque la jornada ya se haya cerrado, si su hora cae dentro de ella.
 - **Worker** (contenedor `worker`, `manage.py worker`): cada 1 min cierra huellas vencidas,
-  sortea huellas (prob. faltan/minutos útiles hasta el fin del horario; separación 60 min; nunca
-  en el almuerzo ni en los primeros 10 min) y revisa "Sin conexión" (`sin_conexion_min`, el
+  sortea huellas (cantidad al azar 0–máximo por persona y día; prob. faltan/minutos útiles hasta el
+  fin del horario; separación 60 min; nunca en el almuerzo ni en los primeros 10 min) y revisa "Sin conexión" (`sin_conexion_min`, el
   almuerzo no cuenta; 30 min por defecto porque en el ducto del ascensor se pierde la señal hasta
   ~30 min); cada 5 min "Batería baja" (`bateria_baja_pct`, 1 por jornada); cada 1 min un correo
   con las alertas nuevas a `alertas_correos` (vacío = admins activos; SMTP en `.env`); cada 24 h

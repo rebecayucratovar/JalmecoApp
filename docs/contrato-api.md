@@ -308,8 +308,9 @@ Configuración del sistema (pantalla Configuración). `PUT` acepta solo los camp
 ```
 ← { "horario_inicio": "08:00", "horario_fin": "18:00",
     "cierre_auto_horas": 4,           // 1–8: cerrar sola la jornada sin salida, N h tras el horario
-    "almuerzo": { "inicio": "12:00", "fin": "13:00" },   // franja de pausa "Almuerzo"
-    "verificaciones_por_dia": 2,      // 1–4
+    "almuerzo": { "inicio": "12:00", "fin": "13:00" },   // franja de pausa "Almuerzo" (modo franja fija)
+    "almuerzo_segun_marcaciones": true, // true = almuerzo = hueco entre salida y entrada en Odoo; false = franja fija
+    "verificaciones_por_dia": 2,      // 1–4: MÁXIMO por persona y día (a cada una le tocan al azar 0–máximo)
     "verificacion_limite_min": 3,     // 1–15
     "gps_distancia_m": 25,            // 5–500
     "gps_intervalo_seg": 120,         // 30–900

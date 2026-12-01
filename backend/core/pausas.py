@@ -1,10 +1,17 @@
 """Franjas de pausa (privacidad): se comparan siempre en hora local America/La_Paz."""
 from django.utils import timezone
 
-from .models import FranjaPausa
+from .models import Configuracion, FranjaPausa
 
 
 def franjas_activas():
+    """
+    Franjas en las que NO se registra la ubicación. Con el almuerzo "según las marcaciones de Odoo"
+    (Configuración, por defecto) no hay franja fija: la pausa es el hueco entre la salida al almuerzo
+    y la nueva entrada, que ya queda fuera de jornada.
+    """
+    if Configuracion.actual().almuerzo_segun_marcaciones:
+        return []
     return list(FranjaPausa.objects.filter(activa=True).order_by('hora_inicio'))
 
 
@@ -30,7 +37,8 @@ def franja_almuerzo(franjas):
 
 def almuerzo_configurado():
     """La franja del almuerzo que se edita desde Configuración (la activa o, si no hay, la de ese nombre)."""
-    return franja_almuerzo(franjas_activas())         or FranjaPausa.objects.filter(nombre__iexact='almuerzo').order_by('id').first()
+    franjas = list(FranjaPausa.objects.filter(activa=True).order_by('hora_inicio'))
+    return franja_almuerzo(franjas) or FranjaPausa.objects.filter(nombre__iexact='almuerzo').order_by('id').first()
 
 
 # ---- Ayudas de "hora del día" (para el worker) ----

@@ -1,7 +1,9 @@
 """Reglas de la verificación por huella (las usan las vistas, los comandos y el worker)."""
+import hashlib
 import random
 from datetime import time, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -44,24 +46,35 @@ SEPARACION = timedelta(minutes=60)  # entre una huella y la siguiente
 MARGEN_ENTRADA = timedelta(minutes=10)  # no pedirla apenas marca la entrada
 
 
-def programar(ahora=None, azar=random.random, paso_min=1):
+def huellas_del_dia(tecnico_id, dia, maximo):
+    """
+    Cuántas huellas le tocan a una persona en un día: al azar entre 0 y `maximo` (configuración
+    "Máximo de verificaciones por día"). Es fija durante ese día y distinta entre personas y días;
+    sale de la SECRET_KEY del servidor, así nadie puede calcular de antemano cuántas le tocarán.
+    """
+    semilla = hashlib.sha256(f'{settings.SECRET_KEY}|huellas|{tecnico_id}|{dia.isoformat()}'.encode()).digest()
+    return random.Random(semilla).randint(0, maximo)
+
+
+def programar(ahora=None, azar=random.random, paso_min=1, cuantas=huellas_del_dia):
     """
     Sortea las huellas del día (la corre el worker cada `paso_min` minutos). Devuelve cuántas pidió.
 
-    Para cada persona en jornada: si hoy le faltan k huellas y quedan r minutos útiles hasta el
-    fin del horario (sin contar el almuerzo), se pide una ahora con probabilidad k·paso/r. Así
-    salen en momentos al azar y repartidas, y al acercarse el fin del horario la probabilidad
-    llega a 1 (se cumplen las del día). Si trabaja después del horario y aún no tuvo ninguna,
-    se pide igual (mínimo 1 al día).
+    A cada persona le tocan hoy k huellas al azar entre 0 y el máximo (`cuantas`). Si le faltan f y
+    quedan r minutos útiles hasta el fin del horario, se pide una ahora con probabilidad f·paso/r. Así
+    salen en momentos al azar y repartidas, y al acercarse el fin del horario la probabilidad llega
+    a 1 (se cumplen las del día). Si le tocaba al menos una, trabaja después del horario y aún no
+    tuvo ninguna, se pide igual.
     """
     ahora = ahora or timezone.now()
     franjas = franjas_activas()
     if en_franja(ahora, franjas):
-        return 0  # en el almuerzo nunca
+        return 0  # en el almuerzo (franja fija) nunca
     config = Configuracion.actual()
-    por_dia = config.verificaciones_por_dia
-    if por_dia <= 0:
+    maximo = config.verificaciones_por_dia
+    if maximo <= 0:
         return 0
+    dia = timezone.localdate(ahora)
     inicio_dia = hoy_a_las(ahora, time(0, 0))
     restantes = minutos_utiles(ahora, hoy_a_las(ahora, config.horario_fin), franjas)
 
@@ -72,17 +85,20 @@ def programar(ahora=None, azar=random.random, paso_min=1):
     for jornada in jornadas:
         if ahora - jornada.inicio < MARGEN_ENTRADA:
             continue
+        le_tocan = cuantas(jornada.tecnico_id, dia, maximo)
+        if le_tocan <= 0:
+            continue  # hoy no le toca ninguna
         hoy = list(Verificacion.objects.filter(tecnico=jornada.tecnico, solicitada_en__gte=inicio_dia)
-                   .order_by('-solicitada_en')[:por_dia])
+                   .order_by('-solicitada_en')[:maximo])
         if any(v.resultado == Verificacion.Resultado.PENDIENTE for v in hoy):
             continue
         if hoy and ahora - hoy[0].solicitada_en < SEPARACION:
             continue
-        faltan = por_dia - len(hoy)
+        faltan = le_tocan - len(hoy)
         if faltan <= 0:
             continue
         if restantes <= 0:
-            toca = not hoy  # fuera del horario: solo asegura el mínimo de 1
+            toca = not hoy  # fuera del horario: asegura al menos 1 si le tocaba alguna
         else:
             toca = azar() < faltan * paso_min / restantes
         if toca and solicitar(jornada.tecnico, jornada, ahora):

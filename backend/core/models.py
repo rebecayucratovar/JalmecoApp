@@ -28,7 +28,8 @@ class Configuracion(models.Model):
 
     id = models.AutoField(primary_key=True)
     retencion_meses = models.IntegerField(default=12)  # borrar datos más viejos
-    verificaciones_por_dia = models.IntegerField(default=2)  # huellas por jornada
+    # MÁXIMO de huellas por persona y día: a cada una le tocan al azar entre 0 y este número
+    verificaciones_por_dia = models.IntegerField(default=2)
     verificacion_limite_min = models.IntegerField(default=3)  # minutos para responder
     # Cada cuánto leer la asistencia (entrada/salida) de Odoo: 1 a 10 min (el panel ofrece 1, 2, 5 y 10).
     # Más minutos = menos consultas a Odoo, pero la jornada se abre/cierra con ese retraso.
@@ -41,6 +42,11 @@ class Configuracion(models.Model):
     # Si no marca salida en Odoo, la jornada se cierra sola N horas después del fin del horario
     # (horas extra: hay quienes se quedan hasta las 21:00; por eso 4 h por defecto → 22:00)
     cierre_auto_horas = models.IntegerField(default=4, validators=[MinValueValidator(1), MaxValueValidator(8)])
+    # Almuerzo según las marcaciones de Odoo (por defecto): se registra mientras la asistencia está
+    # abierta; al marcar la salida al almuerzo se deja de registrar hasta la nueva entrada. Así funcionan
+    # el HORARIO CONTINUO (no marca: se registra también de 12 a 13) y el almuerzo corrido (14 a 15).
+    # False = franja fija (franja_pausa, p. ej. 12:00–13:00) en la que nunca se registra.
+    almuerzo_segun_marcaciones = models.BooleanField(default=True)
     # Captura GPS de la app: un punto cada vez que se mueve N metros, o cada N segundos si
     # está quieto (así el panel sabe que sigue conectado aunque no se mueva).
     gps_distancia_m = models.IntegerField(default=25, validators=[MinValueValidator(5), MaxValueValidator(500)])

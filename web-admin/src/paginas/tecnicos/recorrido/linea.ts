@@ -8,6 +8,24 @@ const MIN_TRAMO_MS = 60_000
 /** Un hueco entre dos jornadas es "salida al almuerzo" si cae en la franja con este margen. */
 const MARGEN_ALMUERZO_MS = 30 * 60_000
 
+/**
+ * Almuerzo "según las marcaciones de Odoo" (sin franja fija): el primer hueco entre dos jornadas que
+ * empieza entre las 10:30 y las 16:30 y dura de 15 min a 3 h (cubre el almuerzo corrido, p. ej. 14–15).
+ */
+const ALMUERZO_DESDE_MIN = 10 * 60 + 30
+const ALMUERZO_HASTA_MIN = 16 * 60 + 30
+const ALMUERZO_MIN_MS = 15 * 60_000
+const ALMUERZO_MAX_MS = 3 * 60 * 60_000
+
+const formatoHora = new Intl.DateTimeFormat('en-US', { timeZone: 'America/La_Paz', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+
+/** Minutos desde la medianoche, en hora de La Paz. */
+function minutoDelDia(t: number) {
+  const partes = formatoHora.formatToParts(new Date(t))
+  const valor = (tipo: string) => Number(partes.find((p) => p.type === tipo)?.value ?? 0)
+  return valor('hour') * 60 + valor('minute')
+}
+
 export type Evento =
   | { tipo: 'entrada'; hora: number; regreso?: boolean }
   | { tipo: 'salida'; hora: number; automatica?: boolean; almuerzo?: boolean }
@@ -66,6 +84,7 @@ export function construirLinea(r: Recorrido, ahora: number = Date.now()): Evento
 
   // Almuerzo marcado en Odoo: salió (fin de una jornada) y volvió (inicio de la siguiente) cerca de la
   // franja. Se muestra UN almuerzo entre las dos, no un pedacito al final de una y otro al inicio de la otra.
+  let yaHuboAlmuerzo = false
   const almuerzoTras = r.jornadas.map((j, k) => {
     const siguiente = r.jornadas[k + 1]
     if (!j.fin || !siguiente) return null
@@ -73,7 +92,17 @@ export function construirLinea(r: Recorrido, ahora: number = Date.now()): Evento
     const hasta = ms(siguiente.inicio)
     const p = r.pausas.find((x) => desde < ms(x.fin) && hasta > ms(x.inicio)
       && desde >= ms(x.inicio) - MARGEN_ALMUERZO_MS && hasta <= ms(x.fin) + MARGEN_ALMUERZO_MS)
-    return p ? { pausa: p, desde, hasta } : null
+    if (p) return { pausa: p, desde, hasta }
+    // Sin franja fija (almuerzo según marcaciones): el primer hueco "de almuerzo" del día
+    if (!r.pausas.length && !yaHuboAlmuerzo) {
+      const empieza = minutoDelDia(desde)
+      const largo = hasta - desde
+      if (empieza >= ALMUERZO_DESDE_MIN && empieza <= ALMUERZO_HASTA_MIN && largo >= ALMUERZO_MIN_MS && largo <= ALMUERZO_MAX_MS) {
+        yaHuboAlmuerzo = true
+        return { pausa: { nombre: 'Almuerzo', inicio: j.fin, fin: siguiente.inicio }, desde, hasta }
+      }
+    }
+    return null
   })
 
   r.jornadas.forEach((j, k) => {

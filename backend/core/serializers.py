@@ -53,7 +53,7 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Configuracion
         fields = [
-            'horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo',
+            'horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo', 'almuerzo_segun_marcaciones',
             'verificaciones_por_dia', 'verificacion_limite_min',
             'gps_distancia_m', 'gps_intervalo_seg',
             'sin_conexion_min', 'bateria_baja_pct', 'alertas_correos', 'alertas_destinatarios', 'correo_activo',
