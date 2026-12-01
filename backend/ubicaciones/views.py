@@ -9,7 +9,6 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.pausas import en_franja, franjas_activas
 from jornadas.models import Jornada
 from usuarios.consultas import con_jornada
 from usuarios.models import Tecnico
@@ -81,7 +80,6 @@ class MisUbicacionesView(APIView):
 
         tecnico = request.user
         ahora = timezone.now()
-        franjas = franjas_activas()
 
         # 1) Validar formato de cada punto (uno malo no tumba el lote)
         validos, rechazados = [], 0
@@ -92,12 +90,12 @@ class MisUbicacionesView(APIView):
             else:
                 rechazados += 1
 
-        # 2) Ligar cada punto a SU jornada (activa o ya cerrada); fuera de jornada o en pausa → rechazo
+        # 2) Ligar cada punto a SU jornada (activa o ya cerrada); fuera de jornada → rechazo
         jornadas = _jornadas_del_lote(tecnico, validos)
         nuevas = []
         for p in validos:
             jornada = _jornada_de(p['registrado_en'], jornadas)
-            if jornada is None or en_franja(p['registrado_en'], franjas):
+            if jornada is None:
                 rechazados += 1
                 continue
             nuevas.append(Ubicacion(

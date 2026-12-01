@@ -12,21 +12,19 @@ import { Campo, CampoHora, CampoNumero, Nota, Tarjeta } from './Formulario'
 
 type Props = { config: Configuracion }
 
-// ---------- Horario y almuerzo ----------
+// ---------- Horario ----------
 
 export function SeccionHorario({ config }: Props) {
-  const b = useBorrador(config, ['horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo', 'almuerzo_segun_marcaciones'] as const)
+  const b = useBorrador(config, ['horario_inicio', 'horario_fin', 'cierre_auto_horas'] as const)
   const { horario_inicio: inicio, horario_fin: fin } = b.borrador
-  const almuerzo = b.borrador.almuerzo ?? { inicio: '12:00', fin: '13:00' }
-  const porMarcaciones = b.borrador.almuerzo_segun_marcaciones
 
   return (
     <Tarjeta
-      titulo="Horario y almuerzo"
-      descripcion="Horario laboral esperado y la pausa del almuerzo, en hora de La Paz."
+      titulo="Horario"
+      descripcion="Horario laboral esperado, en hora de La Paz."
       borrador={b}
     >
-      <BarraHorario inicio={inicio} fin={fin} almuerzo={porMarcaciones ? null : almuerzo} />
+      <BarraHorario inicio={inicio} fin={fin} />
 
       <div className="grid gap-5 xl:grid-cols-2 xl:gap-8">
       <div className="space-y-5">
@@ -44,36 +42,12 @@ export function SeccionHorario({ config }: Props) {
         ayuda={`Horas después del fin del horario (${fin} + ${Number.isNaN(b.borrador.cierre_auto_horas) ? '…' : b.borrador.cierre_auto_horas} h). Dales margen a las horas extra; si luego marca la salida en Odoo, vale esa hora.`} />
       </div>
       <div className="space-y-5">
-
-      <Campo id="almuerzo_modo" etiqueta="Pausa de almuerzo" error={b.errores.almuerzo_segun_marcaciones}>
-        <Select value={porMarcaciones ? 'marcaciones' : 'franja'} onValueChange={(v) => b.cambiar('almuerzo_segun_marcaciones', v === 'marcaciones')}>
-          <SelectTrigger id="almuerzo_modo" className="h-10 w-full sm:w-80"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="marcaciones">Según las marcaciones de Odoo (recomendado)</SelectItem>
-            <SelectItem value="franja">Franja fija para todos</SelectItem>
-          </SelectContent>
-        </Select>
-      </Campo>
-      {porMarcaciones ? (
-        <Nota>
-          Se registra la ubicación <strong className="font-medium text-foreground">mientras la asistencia está abierta en Odoo</strong>.
-          Al marcar la salida al almuerzo se deja de registrar hasta la nueva entrada, a la hora que sea (p. ej. 14:00–15:00).
-          Quien tiene <strong className="font-medium text-foreground">horario continuo</strong> y no marca el almuerzo sigue registrándose.
-        </Nota>
-      ) : (
-        <>
-          <fieldset className="grid gap-4 sm:grid-cols-2">
-            <legend className="mb-3 text-sm font-medium">Franja del almuerzo</legend>
-            <CampoHora id="almuerzo_inicio" etiqueta="Desde" valor={almuerzo.inicio} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, inicio: v })} />
-            <CampoHora id="almuerzo_fin" etiqueta="Hasta" valor={almuerzo.fin} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, fin: v })} />
-            {b.errores.almuerzo && <p className="text-xs text-destructive sm:col-span-2" role="alert">{b.errores.almuerzo}</p>}
-          </fieldset>
-          <Nota>
-            Por privacidad, en esta franja la app <strong className="font-medium text-foreground">no registra la ubicación</strong> de
-            nadie (aunque tenga horario continuo) y el servidor rechaza cualquier punto. Tampoco se piden huellas ni cuenta para “Sin conexión”.
-          </Nota>
-        </>
-      )}
+      <Nota>
+        <strong className="font-medium text-foreground">Almuerzo:</strong> se registra la ubicación mientras la asistencia está
+        abierta en Odoo. Al marcar la salida al almuerzo se deja de registrar hasta la nueva entrada, a la hora que sea
+        (p. ej. 14:00–15:00). Quien tiene <strong className="font-medium text-foreground">horario continuo</strong> y no marca
+        el almuerzo sigue registrándose.
+      </Nota>
       </div>
       </div>
     </Tarjeta>
@@ -85,24 +59,18 @@ const minutos = (hhmm: string) => {
   return h * 60 + m
 }
 
-/** Dibujo del día (06:00–22:00): horario laboral con el almuerzo marcado. */
-function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; almuerzo: { inicio: string; fin: string } | null }) {
+/** Dibujo del día (06:00–22:00) con el horario laboral. */
+function BarraHorario({ inicio, fin }: { inicio: string; fin: string }) {
   const desde = 6 * 60
   const hasta = 22 * 60
   const pct = (hhmm: string) => `${Math.min(100, Math.max(0, ((minutos(hhmm) - desde) / (hasta - desde)) * 100))}%`
   const ancho = (a: string, b: string) => `calc(${pct(b)} - ${pct(a)})`
   const valido = /^\d\d:\d\d/.test(inicio) && /^\d\d:\d\d/.test(fin) && minutos(inicio) < minutos(fin)
-  const conAlmuerzo = valido && almuerzo != null && /^\d\d:\d\d/.test(almuerzo.inicio) && /^\d\d:\d\d/.test(almuerzo.fin) && minutos(almuerzo.inicio) < minutos(almuerzo.fin)
-
-  const rayado = 'bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_5px,var(--color-card)_5px_10px)]'
 
   return (
     <div>
       <div className="relative h-7 overflow-hidden rounded-lg bg-muted" aria-hidden>
         {valido && <div className="absolute inset-y-0 bg-primary/80" style={{ left: pct(inicio), width: ancho(inicio, fin) }} />}
-        {conAlmuerzo && almuerzo && (
-          <div className={cn('absolute inset-y-0 ring-1 ring-border', rayado)} style={{ left: pct(almuerzo.inicio), width: ancho(almuerzo.inicio, almuerzo.fin) }} />
-        )}
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-muted-foreground tabular-nums" aria-hidden>
         {['06:00', '10:00', '14:00', '18:00', '22:00'].map((h) => <span key={h}>{h}</span>)}
@@ -111,14 +79,6 @@ function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; 
         <li className="flex items-center gap-1.5">
           <span className="size-3 rounded-sm bg-primary/80" aria-hidden /> Horario laboral{valido && ` ${inicio}–${fin}`}
         </li>
-        {almuerzo ? (
-          <li className="flex items-center gap-1.5">
-            <span className={cn('size-3 rounded-sm ring-1 ring-border', rayado)} aria-hidden /> Almuerzo, sin rastreo
-            {conAlmuerzo && ` ${almuerzo.inicio}–${almuerzo.fin}`}
-          </li>
-        ) : (
-          <li>Almuerzo: según la salida y la entrada marcadas en Odoo</li>
-        )}
       </ul>
     </div>
   )
@@ -203,7 +163,7 @@ export function SeccionAlertas({ config }: Props) {
       <div className="grid gap-5 sm:grid-cols-2">
         <CampoNumero id="sin_conexion_min" etiqueta="“Sin conexión” después de" unidad="min" min={3} max={120}
           valor={b.borrador.sin_conexion_min} alCambiar={(v) => b.cambiar('sin_conexion_min', v)} error={b.errores.sin_conexion_min}
-          ayuda="Sin datos del celular en jornada. El almuerzo no cuenta." />
+          ayuda="Sin datos del celular en jornada. El almuerzo marcado en Odoo no cuenta." />
         <CampoNumero id="bateria_baja_pct" etiqueta="“Batería baja” por debajo de" unidad="%" min={5} max={50}
           valor={b.borrador.bateria_baja_pct} alCambiar={(v) => b.cambiar('bateria_baja_pct', v)} error={b.errores.bateria_baja_pct}
           ayuda="Una vez por jornada." />

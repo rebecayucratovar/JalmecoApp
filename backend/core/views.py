@@ -5,8 +5,7 @@ from rest_framework.views import APIView
 
 from usuarios.permisos import EsAdmin
 
-from .models import Configuracion, FranjaPausa
-from .pausas import almuerzo_configurado
+from .models import Configuracion
 from .serializers import ConfiguracionSerializer
 
 
@@ -24,9 +23,4 @@ class ConfiguracionView(APIView):
             datos = ConfiguracionSerializer(config, data=request.data, partial=True)
             datos.is_valid(raise_exception=True)
             datos.save()
-            nuevo = datos.validated_data.get('almuerzo')
-            if nuevo:
-                franja = almuerzo_configurado() or FranjaPausa(nombre='Almuerzo')
-                franja.hora_inicio, franja.hora_fin, franja.activa = nuevo['inicio'], nuevo['fin'], True
-                franja.save()
         return Response(ConfiguracionSerializer(config).data)

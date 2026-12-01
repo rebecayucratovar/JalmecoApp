@@ -72,7 +72,7 @@ Estado de la jornada actual (para la pantalla Inicio).
     "en_jornada": true,
     "jornada": { "inicio": "2026-11-07T08:02:00-04:00", "horario": "08:00–18:00" },
     "en_pausa_almuerzo": false,
-    "franja_almuerzo": { "inicio": "12:00", "fin": "13:00" },
+    "franja_almuerzo": null,          // sin franja fija (siempre null; se mantiene por compatibilidad)
     "resumen_hoy": { "tiempo_jornada_min": 263, "distancia_km": 37.4 },
     "rastreo": { "distancia_m": 25, "intervalo_seg": 120 },
     "ultima_verificacion": { "id": 88, "segundos_restantes": null,
@@ -81,8 +81,9 @@ Estado de la jornada actual (para la pantalla Inicio).
   }
 ```
 - `jornada` es `null` si no hay jornada activa. `horario` sale de la configuración (horario laboral).
-- `en_pausa_almuerzo`: la hora actual cae en una franja de pausa habilitada → la app no
-  captura ni guarda puntos.
+- `en_pausa_almuerzo` / `franja_almuerzo`: siempre `false` / `null`. Ya no hay franja fija: el
+  almuerzo es el hueco entre la salida y la entrada marcadas en Odoo (fuera de jornada). Se
+  mantienen por compatibilidad con las apps ya instaladas.
 - `resumen_hoy.tiempo_jornada_min`: minutos de las jornadas de hoy (la activa cuenta hasta ahora).
 - `resumen_hoy.distancia_km`: kilómetros **recorridos** hoy (suma de tramos entre puntos
   consecutivos; ignora puntos con precisión peor que 50 m). No es la distancia en línea recta.
@@ -100,13 +101,13 @@ Enviar puntos GPS (en lote; soporta los acumulados offline).
 → { "puntos": [
      { "lat": -16.5412, "lng": -68.0790, "precision_m": 8.0, "velocidad": 12.5,
        "bateria": 90, "registrado_en": "2026-11-07T11:30:00-04:00" }, … ] }
-← { "recibidos": 12, "rechazados": 0 }   // rechazados: fuera de jornada o en almuerzo
+← { "recibidos": 12, "rechazados": 0 }   // rechazados: fuera de jornada
 ```
 - `velocidad` en **km/h** (geolocator entrega m/s: la app multiplica × 3.6).
 - Máximo 1000 puntos por lote. Cada punto se valida por separado: uno malo no invalida el lote.
 - Cada punto se liga a la jornada que contiene su `registrado_en`, **aunque esa jornada ya se
   haya cerrado** (puntos offline que llegan al reconectar). Se rechaza si no cae en ninguna
-  jornada, si cae en una franja de pausa, si tiene datos inválidos o si está más de 5 min en el futuro.
+  jornada, si tiene datos inválidos o si está más de 5 min en el futuro.
 - Solo los puntos de la jornada **activa** actualizan la última posición/estado (mapa en vivo).
 
 ### PUT /mi/dispositivo
@@ -158,7 +159,7 @@ Datos del técnico y políticas (pantalla Perfil).
 ← { "tecnico": { "id": 1, "codigo": "JAL-1047", "usuario": "jmartinez", "nombre": "…",
                  "cargo": "…", "foto_url": null, "celular_modelo": "Samsung A15",
                  "celular_numero": "+591 712 34567", "equipo_modelo": "samsung SM-A155F" },
-    "politicas": { "horario": "08:00–18:00", "franja_almuerzo": { "inicio": "12:00", "fin": "13:00" },
+    "politicas": { "horario": "08:00–18:00", "franja_almuerzo": null,
                    "retencion_meses": 12, "verificaciones_por_dia": 2,
                    "rastreo": { "distancia_m": 25, "intervalo_seg": 120 } } }
 ```
@@ -244,7 +245,7 @@ El recorrido de un día (por defecto hoy, hora de La Paz) — mapa, línea de ti
                  "puntos": 412 },
     "puntos":  [ { "lat": …, "lng": …, "hora": "…", "velocidad": 28.4, "bateria": 81 }, … ],
     "paradas": [ { "lat": …, "lng": …, "inicio": "…", "fin": "…", "duracion_min": 14 }, … ],
-    "pausas":  [ { "nombre": "Almuerzo", "inicio": "…12:00…", "fin": "…13:00…" } ]
+    "pausas":  []   // ya no hay franjas fijas: el panel reconoce el almuerzo entre dos jornadas
   }
 ```
 - `jornadas` es una lista: puede marcar entrada y salida más de una vez en el día.
@@ -308,8 +309,6 @@ Configuración del sistema (pantalla Configuración). `PUT` acepta solo los camp
 ```
 ← { "horario_inicio": "08:00", "horario_fin": "18:00",
     "cierre_auto_horas": 4,           // 1–8: cerrar sola la jornada sin salida, N h tras el horario
-    "almuerzo": { "inicio": "12:00", "fin": "13:00" },   // franja de pausa "Almuerzo" (modo franja fija)
-    "almuerzo_segun_marcaciones": true, // true = almuerzo = hueco entre salida y entrada en Odoo; false = franja fija
     "verificaciones_por_dia": 2,      // 1–4: MÁXIMO por persona y día (a cada una le tocan al azar 0–máximo)
     "verificacion_limite_min": 3,     // 1–15
     "gps_distancia_m": 25,            // 5–500
@@ -323,8 +322,7 @@ Configuración del sistema (pantalla Configuración). `PUT` acepta solo los camp
     "odoo_sync_min": 2,               // 1–10 (el panel ofrece 1, 2, 5 y 10)
     "espejo_odoo_min": 8 }            // 5–60
 ```
-- El horario debe terminar después de empezar y el almuerzo quedar dentro de él. El almuerzo no
-  se puede quitar (privacidad). Los correos se aceptan separados por coma, punto y coma o líneas
+- El horario debe terminar después de empezar. Los correos se aceptan separados por coma, punto y coma o líneas
   y se guardan normalizados (máx. 10).
 
 ### GET /odoo/estado  ·  POST /odoo/probar
@@ -369,7 +367,8 @@ POST /mi-cuenta/password  → { "actual": "…", "nueva": "…" }   ← { "acces
 
 - El **mapa en vivo** usa los campos `ultima_*` del técnico (rápido); el **recorrido** lee las
   `ubicacion` de la jornada (más pesado, solo al abrir el detalle).
-- El backend **rechaza** puntos fuera de jornada o dentro del almuerzo (por eso `rechazados`).
+- El backend **rechaza** puntos fuera de jornada (por eso `rechazados`). Al marcar la salida al
+  almuerzo la jornada se cierra: lo que llegue de ese hueco queda fuera.
   Los puntos offline de una jornada ya cerrada se guardan igual si su hora cae dentro de ella.
 - Las verificaciones y el espejo a Odoo los dispara el **worker**, no son endpoints del panel.
 - El panel refresca el mapa por **sondeo** (`GET /mapa-en-vivo` cada ~10 s).

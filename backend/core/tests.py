@@ -11,7 +11,6 @@ from alertas.correo import enviar_pendientes
 from alertas.models import Alerta
 from alertas.servicios import revisar_bateria, revisar_sin_conexion
 from core.models import Configuracion
-from core.pausas import fin_ultima_franja, franjas_activas, minutos_utiles
 from core.retencion import limpiar, restar_meses
 from jornadas.models import Jornada
 from ubicaciones.models import Ubicacion
@@ -32,35 +31,11 @@ class Base(TestCase):
         self.config = Configuracion.actual()
         self.tecnico = Tecnico.objects.create(usuario='juan', nombre='Juan Pérez', codigo='JAL-0001')
 
-    def franja_fija(self):
-        """Modo anterior: almuerzo como franja fija 12:00–13:00 (sigue disponible en Configuración)."""
-        Configuracion.objects.update(almuerzo_segun_marcaciones=False)
-
     def jornada(self, inicio, **campos_tecnico):
         Tecnico.objects.filter(pk=self.tecnico.pk).update(**campos_tecnico)
         self.tecnico.refresh_from_db()
         return Jornada.objects.create(tecnico=self.tecnico, inicio=inicio)
 
-
-class PausasTest(TestCase):
-    def setUp(self):
-        Configuracion.objects.update(almuerzo_segun_marcaciones=False)
-
-    def test_segun_marcaciones_no_hay_franja_fija(self):
-        Configuracion.objects.update(almuerzo_segun_marcaciones=True)
-        self.assertEqual(franjas_activas(), [])
-        self.assertEqual(minutos_utiles(lp(11, 8), lp(11, 18), franjas_activas()), 10 * 60)
-
-    def test_minutos_utiles_descuenta_el_almuerzo(self):
-        franjas = franjas_activas()  # Almuerzo 12:00–13:00 (dato inicial)
-        self.assertEqual(minutos_utiles(lp(11, 11), lp(11, 18), franjas), 6 * 60)
-        self.assertEqual(minutos_utiles(lp(11, 9), lp(11, 11), franjas), 120)
-        self.assertEqual(minutos_utiles(lp(11, 19), lp(11, 18), franjas), 0)
-
-    def test_fin_ultima_franja(self):
-        franjas = franjas_activas()
-        self.assertIsNone(fin_ultima_franja(lp(11, 11), franjas))
-        self.assertEqual(fin_ultima_franja(lp(11, 15), franjas), lp(11, 13))
 
 
 class SorteoHuellasTest(Base):
@@ -86,10 +61,8 @@ class SorteoHuellasTest(Base):
         self.jornada(lp(11, 8))  # no marcó salida al almuerzo: sigue en jornada
         self.assertEqual(self.programar(lp(11, 12, 30), azar=lambda: 0), 1)
 
-    def test_no_pide_en_el_almuerzo_ni_al_marcar_entrada(self):
-        self.franja_fija()
+    def test_no_pide_apenas_marca_la_entrada(self):
         self.jornada(lp(11, 8))
-        self.assertEqual(self.programar(lp(11, 12, 30), azar=lambda: 0), 0)
         self.assertEqual(self.programar(lp(11, 8, 5), azar=lambda: 0), 0)
 
     def test_pide_segun_el_sorteo(self):
@@ -154,10 +127,10 @@ class SinConexionTest(Base):
         self.jornada(lp(11, 8), ultima_actualizacion=lp(11, 11, 59))  # no marcó almuerzo
         self.assertEqual(revisar_sin_conexion(lp(11, 12, 30)), 1)
 
-    def test_el_almuerzo_no_cuenta_como_corte(self):
-        self.franja_fija()
-        self.jornada(lp(11, 8), ultima_actualizacion=lp(11, 11, 59))
-        self.assertEqual(revisar_sin_conexion(lp(11, 12, 45)), 0)
+    def test_al_volver_del_almuerzo_cuenta_desde_la_nueva_entrada(self):
+        # Marcó salida al almuerzo (jornada cerrada) y volvió a las 13:00: el silencio del almuerzo no cuenta
+        Jornada.objects.create(tecnico=self.tecnico, inicio=lp(11, 8), fin=lp(11, 12), estado=Jornada.Estado.CERRADA)
+        self.jornada(lp(11, 13), ultima_actualizacion=lp(11, 11, 59))
         self.assertEqual(revisar_sin_conexion(lp(11, 13, 20)), 0)  # cuenta desde las 13:00
         self.assertEqual(revisar_sin_conexion(lp(11, 13, 30)), 1)
 
@@ -237,45 +210,35 @@ class ConfiguracionPanelTest(TestCase):
     """GET/PUT /config desde el panel."""
 
     def setUp(self):
-        from core.models import FranjaPausa
         from usuarios.autenticacion import emitir_tokens
         admin = Administrador.objects.create(nombre='Ana', email='ana@jalmeco.com', password_hash='x')
         self.auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(admin)["access"]}'}
-        FranjaPausa.objects.all().delete()
-        self.almuerzo = FranjaPausa.objects.create(nombre='Almuerzo', hora_inicio='12:00', hora_fin='13:00')
 
     def put(self, datos):
         return self.client.put('/api/v1/config', datos, content_type='application/json', **self.auth)
 
-    def test_lee_con_almuerzo_y_destinatarios(self):
+    def test_lee_horario_y_destinatarios(self):
         r = self.client.get('/api/v1/config', **self.auth).json()
         self.assertEqual((r['horario_inicio'], r['horario_fin']), ('08:00', '18:00'))
-        self.assertEqual(r['almuerzo'], {'inicio': '12:00', 'fin': '13:00'})
+        self.assertNotIn('almuerzo', r)  # sin franja fija: el almuerzo sigue las marcaciones de Odoo
         self.assertEqual(r['alertas_destinatarios'], ['ana@jalmeco.com'])  # vacío = administradores
 
     def test_guarda_solo_lo_enviado_y_normaliza_correos(self):
-        r = self.put({'sin_conexion_min': 45, 'alertas_correos': 'Jefe@Jalmeco.com; otro@x.com\nJEFE@jalmeco.com',
-                      'almuerzo': {'inicio': '12:30', 'fin': '13:30'}})
+        r = self.put({'sin_conexion_min': 45, 'alertas_correos': 'Jefe@Jalmeco.com; otro@x.com\nJEFE@jalmeco.com'})
         self.assertEqual(r.status_code, 200, r.content)
         datos = r.json()
         self.assertEqual(datos['sin_conexion_min'], 45)
         self.assertEqual(datos['bateria_baja_pct'], 15)
         self.assertEqual(datos['alertas_correos'], 'jefe@jalmeco.com, otro@x.com')
-        self.assertEqual(datos['almuerzo'], {'inicio': '12:30', 'fin': '13:30'})
-        self.almuerzo.refresh_from_db()
-        self.assertEqual(f'{self.almuerzo.hora_inicio:%H:%M}', '12:30')
 
-    def test_valida_rangos_horario_y_almuerzo(self):
+    def test_valida_rangos_y_horario(self):
         def errores(datos):
             r = self.put(datos)
             self.assertEqual(r.status_code, 400)
             return set(r.json()['detalle'])
         self.assertEqual(errores({'gps_distancia_m': 1}), {'gps_distancia_m'})
         self.assertEqual(errores({'horario_inicio': '18:00', 'horario_fin': '08:00'}), {'horario_fin'})
-        self.assertEqual(errores({'almuerzo': {'inicio': '19:00', 'fin': '20:00'}}), {'almuerzo'})
-        self.assertEqual(errores({'horario_fin': '12:30'}), {'almuerzo'})  # dejaría el almuerzo afuera
         self.assertEqual(errores({'alertas_correos': 'no-es-correo'}), {'alertas_correos'})
-        self.assertEqual(errores({'almuerzo': None}), {'almuerzo'})  # no se puede quitar
         self.assertEqual(Configuracion.actual().gps_distancia_m, 25)
 
     def test_solo_admin(self):
@@ -286,13 +249,9 @@ class DashboardTest(TestCase):
     """GET /dashboard — resumen de Inicio."""
 
     def setUp(self):
-        from core.models import FranjaPausa
         from usuarios.autenticacion import emitir_tokens
         admin = Administrador.objects.create(nombre='Ana', email='ana@jalmeco.com', password_hash='x')
         self.auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(admin)["access"]}'}
-        FranjaPausa.objects.all().delete()
-        FranjaPausa.objects.create(nombre='Almuerzo', hora_inicio='12:00', hora_fin='13:00')
-        Configuracion.objects.update(almuerzo_segun_marcaciones=False)
 
     def test_resumen_sin_ubicaciones(self):
         from django.utils import timezone
@@ -314,19 +273,18 @@ class DashboardTest(TestCase):
         self.assertNotIn('ultima_lat', str(r))  # el resumen no lleva ubicaciones
         self.assertEqual(len(r['horas_campo']), 7)
 
-    def test_horas_en_campo_sin_almuerzo_y_cortadas_por_dia(self):
+    def test_horas_en_campo_sin_almuerzo_marcado_y_cortadas_por_dia(self):
         from core.inicio import horas_en_campo
-        from core.pausas import franjas_activas
         t = Tecnico.objects.create(usuario='juan', nombre='Juan')
-        Jornada.objects.create(tecnico=t, inicio=lp(10, 8), fin=lp(10, 18), estado='cerrada')  # 10 h − 1 almuerzo
+        # Día 10: marcó almuerzo 12–13 (dos jornadas) → 9 h. Otro con horario continuo 8–18 → 10 h
+        Jornada.objects.create(tecnico=t, inicio=lp(10, 8), fin=lp(10, 12), estado='cerrada')
+        Jornada.objects.create(tecnico=t, inicio=lp(10, 13), fin=lp(10, 18), estado='cerrada')
+        continuo = Tecnico.objects.create(usuario='eva', nombre='Eva')
+        Jornada.objects.create(tecnico=continuo, inicio=lp(10, 8), fin=lp(10, 18), estado='cerrada')
         Jornada.objects.create(tecnico=t, inicio=lp(11, 8), fin=None)  # abierta: hasta "ahora"
-        dias = horas_en_campo(lp(9, 0).date(), lp(11, 0).date(), lp(11, 10, 30), franjas_activas())
+        dias = horas_en_campo(lp(9, 0).date(), lp(11, 0).date(), lp(11, 10, 30))
         self.assertEqual(dias, [
             {'fecha': '2026-11-09', 'horas': 0, 'personas': 0},
-            {'fecha': '2026-11-10', 'horas': 9.0, 'personas': 1},
+            {'fecha': '2026-11-10', 'horas': 19.0, 'personas': 2},
             {'fecha': '2026-11-11', 'horas': 2.5, 'personas': 1},
         ])
-        # Según marcaciones: no se descuenta una franja (el almuerzo marcado ya parte la jornada en dos)
-        Configuracion.objects.update(almuerzo_segun_marcaciones=True)
-        dias = horas_en_campo(lp(10, 0).date(), lp(10, 0).date(), lp(11, 10, 30), franjas_activas())
-        self.assertEqual(dias[0]['horas'], 10.0)

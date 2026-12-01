@@ -81,13 +81,11 @@ class RefreshView(_VistaPublica):
 def politicas_app():
     """Reglas que la app muestra y aplica (horario, almuerzo, retención, captura GPS)."""
     from core.models import Configuracion
-    from core.pausas import franja_almuerzo, franjas_activas
 
     config = Configuracion.actual()
-    almuerzo = franja_almuerzo(franjas_activas())
     return {
         'horario': config.horario_texto,
-        'franja_almuerzo': {'inicio': almuerzo.hora_inicio, 'fin': almuerzo.hora_fin} if almuerzo else None,
+        'franja_almuerzo': None,  # sin franja fija: el almuerzo sigue las marcaciones de Odoo
         'retencion_meses': config.retencion_meses,
         'verificaciones_por_dia': config.verificaciones_por_dia,
         'rastreo': {'distancia_m': config.gps_distancia_m, 'intervalo_seg': config.gps_intervalo_seg},

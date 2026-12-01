@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from alertas.models import Alerta
 from core.models import Configuracion
-from core.pausas import en_franja, franjas_activas, hoy_a_las, minutos_utiles
+from core.fechas import hoy_a_las
 from jornadas.models import Jornada
 from usuarios.models import Tecnico
 
@@ -67,16 +67,13 @@ def programar(ahora=None, azar=random.random, paso_min=1, cuantas=huellas_del_di
     tuvo ninguna, se pide igual.
     """
     ahora = ahora or timezone.now()
-    franjas = franjas_activas()
-    if en_franja(ahora, franjas):
-        return 0  # en el almuerzo (franja fija) nunca
     config = Configuracion.actual()
     maximo = config.verificaciones_por_dia
     if maximo <= 0:
         return 0
     dia = timezone.localdate(ahora)
     inicio_dia = hoy_a_las(ahora, time(0, 0))
-    restantes = minutos_utiles(ahora, hoy_a_las(ahora, config.horario_fin), franjas)
+    restantes = max(0, int((hoy_a_las(ahora, config.horario_fin) - ahora).total_seconds() // 60))
 
     pedidas = 0
     jornadas = (Jornada.objects.filter(estado=Jornada.Estado.ACTIVA, tecnico__activo=True)

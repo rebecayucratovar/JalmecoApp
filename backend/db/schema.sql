@@ -121,17 +121,6 @@ CREATE TABLE alerta (
 );
 
 -- ---------------------------------------------------------------------
---  franja_pausa — ventanas sin rastreo (privacidad, p. ej. almuerzo)
--- ---------------------------------------------------------------------
-CREATE TABLE franja_pausa (
-    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre      VARCHAR(60) NOT NULL,
-    hora_inicio TIME        NOT NULL,
-    hora_fin    TIME        NOT NULL,
-    activa      BOOLEAN     NOT NULL DEFAULT TRUE
-);
-
--- ---------------------------------------------------------------------
 --  verificacion — verificación de identidad por huella
 -- ---------------------------------------------------------------------
 CREATE TABLE verificacion (
@@ -151,13 +140,13 @@ CREATE TABLE verificacion (
 CREATE TABLE configuracion (
     id                       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     retencion_meses          INT NOT NULL DEFAULT 12,   -- borrar datos más viejos
-    verificaciones_por_dia   INT NOT NULL DEFAULT 2,    -- huellas por jornada
+    verificaciones_por_dia   INT NOT NULL DEFAULT 2,    -- MÁXIMO de huellas por persona y día (al azar 0–N)
     verificacion_limite_min  INT NOT NULL DEFAULT 3,    -- minutos para responder
     odoo_sync_min            INT NOT NULL DEFAULT 2     -- cada cuánto leer asistencia (1–10 min)
                              CHECK (odoo_sync_min BETWEEN 1 AND 10),
     espejo_odoo_min          INT NOT NULL DEFAULT 8,    -- subir última ubicación a Odoo
     horario_inicio           TIME NOT NULL DEFAULT '08:00', -- horario laboral esperado
-    horario_fin              TIME NOT NULL DEFAULT '18:00', -- (el almuerzo está en franja_pausa)
+    horario_fin              TIME NOT NULL DEFAULT '18:00', -- (almuerzo = hueco entre salida y entrada en Odoo)
     gps_distancia_m          INT NOT NULL DEFAULT 25    -- un punto cada N metros recorridos…
                              CHECK (gps_distancia_m BETWEEN 5 AND 500),
     gps_intervalo_seg        INT NOT NULL DEFAULT 120   -- …o cada N segundos si está quieto
@@ -202,9 +191,6 @@ CREATE INDEX idx_sincronizacion_fecha    ON sincronizacion_odoo (fecha);
 -- =====================================================================
 --  DATOS INICIALES
 -- =====================================================================
-INSERT INTO franja_pausa (nombre, hora_inicio, hora_fin, activa)
-VALUES ('Almuerzo', '12:00', '13:00', TRUE);
-
 INSERT INTO configuracion DEFAULT VALUES;
 
 -- Fin del script.

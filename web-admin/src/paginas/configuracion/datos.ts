@@ -10,9 +10,6 @@ export interface Configuracion {
   horario_fin: string
   /** Horas después del fin del horario en que se cierra sola la jornada sin salida marcada. */
   cierre_auto_horas: number
-  almuerzo: { inicio: string; fin: string } | null
-  /** true: el almuerzo es el hueco entre la salida y la entrada marcadas en Odoo; false: franja fija. */
-  almuerzo_segun_marcaciones: boolean
   /** Máximo por persona y día: a cada una le tocan al azar entre 0 y este número. */
   verificaciones_por_dia: number
   verificacion_limite_min: number

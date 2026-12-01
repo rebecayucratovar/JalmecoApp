@@ -20,7 +20,7 @@ import { SeccionAlertas, SeccionGps, SeccionHorario, SeccionHuella, SeccionOdoo 
 import { SeccionCuenta } from './SeccionCuenta'
 
 const SECCIONES = [
-  { id: 'horario', titulo: 'Horario y almuerzo', icono: ClockIcon },
+  { id: 'horario', titulo: 'Horario', icono: ClockIcon },
   { id: 'huella', titulo: 'Verificación por huella', icono: FingerprintIcon },
   { id: 'gps', titulo: 'Captura GPS', icono: LocateFixedIcon },
   { id: 'alertas', titulo: 'Alertas', icono: BellIcon },
@@ -99,7 +99,7 @@ export default function ConfiguracionPagina() {
 }
 
 const CAMPOS_POR_SECCION = {
-  horario: ['horario_inicio', 'horario_fin', 'almuerzo'],
+  horario: ['horario_inicio', 'horario_fin', 'cierre_auto_horas'],
   huella: ['verificaciones_por_dia', 'verificacion_limite_min'],
   gps: ['gps_distancia_m', 'gps_intervalo_seg'],
   alertas: ['sin_conexion_min', 'bateria_baja_pct', 'alertas_correos'],

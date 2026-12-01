@@ -5,7 +5,6 @@ from django.db.models import F
 from django.utils import timezone
 
 from core.models import Configuracion
-from core.pausas import en_franja, fin_ultima_franja, franjas_activas
 from jornadas.models import Jornada
 from usuarios.models import Tecnico
 
@@ -21,22 +20,19 @@ def revisar_sin_conexion(ahora=None):
     Marca "Sin conexión" a quien está en jornada y no envía datos hace `sin_conexion_min` minutos,
     y crea UNA alerta por cada corte. Devuelve cuántas alertas creó.
 
-    El silencio se cuenta desde lo más reciente entre: el último punto, la entrada y el fin del
-    almuerzo (en el almuerzo la app no envía nada a propósito, eso no es un corte).
+    El silencio se cuenta desde lo más reciente entre el último punto y la entrada. (Al salir a
+    almorzar se marca la salida en Odoo: la jornada se cierra y no se revisa; con horario continuo
+    sigue en jornada y sí se revisa.)
     """
     ahora = ahora or timezone.now()
-    franjas = franjas_activas()
-    if en_franja(ahora, franjas):
-        return 0
     umbral = timedelta(minutes=Configuracion.actual().sin_conexion_min)
-    fin_pausa = fin_ultima_franja(ahora, franjas)
 
     creadas = 0
     for jornada in _jornadas_activas():
         t = jornada.tecnico
         if t.estado_actual == Tecnico.Estado.UBICACION_APAGADA:
             continue  # se sabe por qué no hay datos: ya tiene (o tendrá) su alerta de seguimiento detenido
-        desde = max(m for m in (t.ultima_actualizacion, jornada.inicio, fin_pausa) if m is not None)
+        desde = max(m for m in (t.ultima_actualizacion, jornada.inicio) if m is not None)
         if ahora - desde < umbral:
             continue
         if t.estado_actual != Tecnico.Estado.SIN_CONEXION:

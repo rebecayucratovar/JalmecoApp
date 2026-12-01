@@ -5,24 +5,6 @@ from django.db import models
 from django.db.models import Q
 
 
-class FranjaPausa(models.Model):
-    """Ventanas sin rastreo por privacidad (p. ej. Almuerzo 12:00–13:00, hora America/La_Paz)."""
-
-    id = models.AutoField(primary_key=True)
-    nombre = models.CharField(max_length=60)
-    hora_inicio = models.TimeField()
-    hora_fin = models.TimeField()
-    activa = models.BooleanField(default=True)
-
-    class Meta:
-        db_table = 'franja_pausa'
-        verbose_name = 'franja de pausa'
-        verbose_name_plural = 'franjas de pausa'
-
-    def __str__(self):
-        return f'{self.nombre} ({self.hora_inicio:%H:%M}–{self.hora_fin:%H:%M})'
-
-
 class Configuracion(models.Model):
     """Parámetros globales del sistema (una sola fila)."""
 
@@ -35,18 +17,14 @@ class Configuracion(models.Model):
     # Más minutos = menos consultas a Odoo, pero la jornada se abre/cierra con ese retraso.
     odoo_sync_min = models.IntegerField(default=2, validators=[MinValueValidator(1), MaxValueValidator(10)])
     espejo_odoo_min = models.IntegerField(default=8)  # subir última ubicación a Odoo
-    # Horario laboral esperado (el almuerzo está en franja_pausa). Solo informativo:
+    # Horario laboral esperado. El almuerzo NO es una franja fija: es el hueco entre la salida y la
+    # entrada marcadas en Odoo (horario continuo = no marca y se sigue registrando). Solo informativo:
     # la jornada real la marcan la entrada/salida de Odoo.
     horario_inicio = models.TimeField(default=datetime.time(8, 0))
     horario_fin = models.TimeField(default=datetime.time(18, 0))
     # Si no marca salida en Odoo, la jornada se cierra sola N horas después del fin del horario
     # (horas extra: hay quienes se quedan hasta las 21:00; por eso 4 h por defecto → 22:00)
     cierre_auto_horas = models.IntegerField(default=4, validators=[MinValueValidator(1), MaxValueValidator(8)])
-    # Almuerzo según las marcaciones de Odoo (por defecto): se registra mientras la asistencia está
-    # abierta; al marcar la salida al almuerzo se deja de registrar hasta la nueva entrada. Así funcionan
-    # el HORARIO CONTINUO (no marca: se registra también de 12 a 13) y el almuerzo corrido (14 a 15).
-    # False = franja fija (franja_pausa, p. ej. 12:00–13:00) en la que nunca se registra.
-    almuerzo_segun_marcaciones = models.BooleanField(default=True)
     # Captura GPS de la app: un punto cada vez que se mueve N metros, o cada N segundos si
     # está quieto (así el panel sabe que sigue conectado aunque no se mueva).
     gps_distancia_m = models.IntegerField(default=25, validators=[MinValueValidator(5), MaxValueValidator(500)])

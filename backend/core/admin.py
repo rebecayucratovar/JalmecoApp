@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Configuracion, FranjaPausa
+from .models import Configuracion
 
 
 @admin.register(Configuracion)
@@ -24,7 +24,3 @@ class ConfiguracionAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
-
-@admin.register(FranjaPausa)
-class FranjaPausaAdmin(admin.ModelAdmin):
-    list_display = ['nombre', 'hora_inicio', 'hora_fin', 'activa']

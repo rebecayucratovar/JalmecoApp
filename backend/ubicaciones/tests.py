@@ -92,8 +92,6 @@ class ParadasTest(TestCase):
 
 class RecorridoEndpointTest(TestCase):
     def setUp(self):
-        from core.models import Configuracion
-        Configuracion.objects.update(almuerzo_segun_marcaciones=False)  # prueba la franja fija
         admin = Administrador.objects.create(nombre='Ana', email='ana@jalmeco.com', password_hash='x')
         self.auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(admin)["access"]}'}
         self.t = Tecnico.objects.create(usuario='juan', nombre='Juan')
@@ -112,8 +110,8 @@ class RecorridoEndpointTest(TestCase):
         self.assertEqual(len(d['jornadas']), 1)
         self.assertEqual(len(d['puntos']), 3)  # el de precisión 900 m se descarta
         self.assertEqual(d['resumen']['paradas'], 1)
-        self.assertEqual(d['resumen']['en_jornada_min'], 8 * 60)  # 9 h menos 1 h de almuerzo
-        self.assertEqual([x['nombre'] for x in d['pausas']], ['Almuerzo'])
+        self.assertEqual(d['resumen']['en_jornada_min'], 9 * 60)  # sin almuerzo marcado: 9 h completas
+        self.assertEqual(d['pausas'], [])  # sin franja fija
         self.assertGreater(d['resumen']['distancia_km'], 1)
 
     def test_dia_sin_jornada_y_fecha_invalida(self):
