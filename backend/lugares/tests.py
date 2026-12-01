@@ -53,7 +53,7 @@ class OdooFalso:
     def campos(self, modelo):
         self.llamadas.append(('fields_get', modelo))
         return {c: {} for c in ['name', 'street', 'city', 'x_studio_google_maps_1', 'x_mant_servicio',
-                                'x_mant_cantidad', 'x_studio_cod_contrato_ins']}
+                                'x_studio_cod_contrato_mant', 'x_studio_cod_contrato_ins']}
 
     def buscar_leer(self, modelo, dominio, campos, limite=None, orden=None):
         self.llamadas.append(('search_read', modelo, dominio))
@@ -68,8 +68,8 @@ class ImportarClientesTest(TestCase):
             {'id': 2, 'name': 'Edificio Sky', 'city': 'Santa Cruz', 'partner_latitude': 0, 'partner_longitude': 0,
              'x_studio_google_maps_1': 'https://www.google.com/maps?q=-17.7650,-63.1980', 'x_studio_cod_contrato_ins': 'INS-9'},
             {'id': 3, 'name': 'Condominio Norte', 'city': 'cochabamba', 'x_studio_google_maps_1': 'https://maps.app.goo.gl/xyz',
-             'x_mant_cantidad': 2},
-            {'id': 4, 'name': 'Sin datos SRL', 'city': '', 'x_mant_cantidad': 1},
+             'x_studio_cod_contrato_mant': 'MANT-12'},
+            {'id': 4, 'name': 'Sin datos SRL', 'city': '', 'x_mant_servicio': 'Mensual'},
         ])
         r = importar_clientes(odoo)
         self.assertEqual((r['creados'], r['ubicados'], r['por_ubicar'], r['sin_ubicacion']), (4, 2, 1, 1))
@@ -77,6 +77,9 @@ class ImportarClientesTest(TestCase):
         sky = Lugar.objects.get(odoo_partner_id=2)
         self.assertEqual((sky.tipo, sky.ciudad, round(sky.lat, 4)), (Lugar.Tipo.CLIENTE_INSTALACION, 'Santa Cruz', -17.765))
         self.assertEqual(Lugar.objects.get(odoo_partner_id=1).tipo, Lugar.Tipo.CLIENTE_MANTENIMIENTO)
+        self.assertEqual(Lugar.objects.get(odoo_partner_id=3).tipo, Lugar.Tipo.CLIENTE_MANTENIMIENTO)
+        # El filtro no usa x_mant_cantidad (selección con '1' por defecto en casi todos)
+        self.assertNotIn('x_mant_cantidad', str(odoo.llamadas[1][2]))
 
         # El admin corrige el punto y el radio: la próxima importación no los pisa
         torre = Lugar.objects.get(odoo_partner_id=1)

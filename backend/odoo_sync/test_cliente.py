@@ -62,6 +62,14 @@ class UnSoloInicioTest(SimpleTestCase):
         self.assertTrue(e.exception.bloqueo)
         self.assertIn('403', str(e.exception))
 
+    def test_503_pausa_10_minutos(self):
+        ProxyFalso.error = xmlrpc.client.ProtocolError('x.odoo.com/xmlrpc/2/object', 503, 'SERVICE UNAVAILABLE', {})
+        with self.assertRaises(ErrorOdoo) as e:
+            ClienteOdoo().autenticar()
+        self.assertTrue(e.exception.bloqueo)
+        self.assertEqual(e.exception.pausa.total_seconds(), 600)
+        self.assertIn('no está disponible', str(e.exception))
+
 
 @override_settings(**DATOS)
 class PausaPorBloqueoTest(TestCase):

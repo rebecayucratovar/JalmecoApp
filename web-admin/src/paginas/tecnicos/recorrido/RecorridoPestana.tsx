@@ -105,6 +105,28 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
   const desdeDia = r.puntos.length ? ms(r.puntos[0].hora) : 0
   const hastaDia = r.puntos.length ? ms(r.puntos[r.puntos.length - 1].hora) : 0
 
+  // El tramo que llega a la parada k (de A a B), para mostrar la parada con su llegada
+  const llegadaA = (k: number): Paso | null => {
+    const antes = pasos[k - 1]
+    return pasos[k]?.tipo === 'parada' && antes?.tipo === 'tramo' ? antes : null
+  }
+
+  function enfoqueDe(k: number): Enfoque | null {
+    const p = pasos[k]
+    if (!p) return null
+    if (p.tipo === 'parada') {
+      const e = eventos[p.eventos[0]]
+      if (e.tipo !== 'parada') return null
+      const llegada = llegadaA(k)
+      const zona = llegada ? puntosDelTramo(r.puntos, llegada.inicio, llegada.fin) : []
+      return zona.length
+        ? { tipo: 'zona', puntos: [...zona, { lat: e.parada.lat, lng: e.parada.lng }] }
+        : { tipo: 'punto', lat: e.parada.lat, lng: e.parada.lng }
+    }
+    const zona = puntosDelTramo(r.puntos, p.inicio, p.fin)
+    return zona.length ? { tipo: 'zona', puntos: zona } : null
+  }
+
   // Abierto desde Revisión: la parada de esa hora ya elegida
   const [inicial] = useState(() => {
     if (horaPedida == null) return null
@@ -115,7 +137,7 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
   const [activo, setActivo] = useState<number | null>(inicial?.i ?? null)
   const [pasoActivo, setPasoActivo] = useState<number | null>(inicial?.k ?? null)
   const [enfoque, setEnfoque] = useState<{ e: Enfoque; n: number }>({
-    e: inicial ? { tipo: 'punto', lat: inicial.parada.lat, lng: inicial.parada.lng } : { tipo: 'todo' },
+    e: (inicial && enfoqueDe(inicial.k)) || { tipo: 'todo' },
     n: 0,
   })
   const [horaRepro, setHoraRepro] = useState<number | null>(inicial?.inicio ?? null)
@@ -123,10 +145,13 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
   const [velocidad, setVelocidad] = useState<Velocidad>(5)
 
   const paso: Paso | null = pasoActivo != null ? pasos[pasoActivo] ?? null : null
-  const tramo = paso?.tipo === 'tramo' ? paso : null
-  // Con un tramo elegido, el reproductor recorre solo ese tramo
-  const desde = tramo ? Math.max(tramo.inicio, desdeDia) : desdeDia
-  const hasta = tramo ? Math.min(tramo.fin, hastaDia) : hastaDia
+  // Una parada se muestra con el tramo que llega a ella (A → B), resaltado en el mapa
+  const llegada = pasoActivo != null ? llegadaA(pasoActivo) : null
+  const tramo = paso?.tipo === 'tramo' ? paso : llegada
+  // Con un tramo elegido, el reproductor recorre solo ese tramo (y la parada, si se eligió la parada)
+  const ventana = paso && tramo ? { inicio: tramo.inicio, fin: Math.max(tramo.fin, paso.fin) } : null
+  const desde = ventana ? Math.max(ventana.inicio, desdeDia) : desdeDia
+  const hasta = ventana ? Math.min(ventana.fin, hastaDia) : hastaDia
 
   const enfocar = (e: Enfoque) => setEnfoque((x) => ({ e, n: x.n + 1 }))
   const alCambiarHora = useCallback((t: number) => setHoraRepro(t), [])
@@ -135,22 +160,13 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
     if (si) setHoraRepro((t) => (t != null && t >= desde && t <= hasta ? t : desde))
   }, [desde, hasta])
 
-  function enfoqueDe(p: Paso): Enfoque | null {
-    if (p.tipo === 'parada') {
-      const e = eventos[p.eventos[0]]
-      return e.tipo === 'parada' ? { tipo: 'punto', lat: e.parada.lat, lng: e.parada.lng } : null
-    }
-    const zona = puntosDelTramo(r.puntos, p.inicio, p.fin)
-    return zona.length ? { tipo: 'zona', puntos: zona } : null
-  }
-
   function elegirPaso(k: number) {
     const p = pasos[k]
     if (!p) return
     setReproduciendo(false)
     setPasoActivo(k)
     setActivo(p.eventos[0])
-    const e = enfoqueDe(p)
+    const e = enfoqueDe(k)
     if (e) enfocar(e)
     setHoraRepro(p.tipo === 'parada' ? p.inicio : null)
   }
@@ -189,7 +205,7 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
   }
 
   function centrar() {
-    const e = paso ? enfoqueDe(paso) : null
+    const e = pasoActivo != null ? enfoqueDe(pasoActivo) : null
     enfocar(e ?? { tipo: 'todo' })
   }
 
@@ -232,6 +248,7 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
                 {paso && (
                   <BarraPaso
                     paso={paso}
+                    llegada={llegada}
                     anterior={pasoActivo! > 0 ? () => elegirPaso(pasoActivo! - 1) : undefined}
                     siguiente={pasoActivo! < pasos.length - 1 ? () => elegirPaso(pasoActivo! + 1) : undefined}
                     alCerrar={verTodo}
@@ -289,13 +306,14 @@ function Vista({ r, fecha, hora: horaPedida }: { r: Recorrido; fecha: string; ho
 }
 
 /** Sobre el mapa: qué tramo se está viendo (A → B), con anterior/siguiente y volver a todo el día. */
-function BarraPaso({ paso, anterior, siguiente, alCerrar }: { paso: Paso; anterior?: () => void; siguiente?: () => void; alCerrar(): void }) {
+function BarraPaso({ paso, llegada, anterior, siguiente, alCerrar }: { paso: Paso; llegada: Paso | null; anterior?: () => void; siguiente?: () => void; alCerrar(): void }) {
   const minutos = (paso.fin - paso.inicio) / 60_000
   const detalle = [
     `${hora(new Date(paso.inicio))}–${hora(new Date(paso.fin))}`,
     duracion(minutos),
     paso.tipo === 'tramo' && paso.metros >= 50 ? distanciaTexto(paso.metros) : null,
     paso.tipo === 'tramo' && paso.conHuecos ? 'con huecos sin GPS' : null,
+    llegada && llegada.metros >= 50 ? `llegó en ${duracion((llegada.fin - llegada.inicio) / 60_000)} (${distanciaTexto(llegada.metros)})` : null,
   ].filter(Boolean)
   return (
     <div
@@ -308,11 +326,11 @@ function BarraPaso({ paso, anterior, siguiente, alCerrar }: { paso: Paso; anteri
       </Button>
       <div className="min-w-0 px-1">
         <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
-          {paso.tipo === 'parada' ? (
+          {paso.tipo === 'parada' && !llegada ? (
             paso.desde
           ) : (
             <>
-              <span className="truncate">{paso.desde}</span>
+              <span className="truncate">{llegada ? llegada.desde : paso.desde}</span>
               <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="a" />
               <span className="truncate">{paso.hasta}</span>
             </>

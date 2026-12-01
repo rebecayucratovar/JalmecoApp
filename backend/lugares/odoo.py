@@ -21,7 +21,8 @@ from .ubicar import NoSePudo, ciudad_de, coordenadas_de_texto, enlace_corto, res
 log = logging.getLogger(__name__)
 
 CAMPOS_BASE = ['name', 'street', 'street2', 'city', 'partner_latitude', 'partner_longitude']
-CAMPOS_OPCIONALES = ['x_studio_google_maps_1', 'x_studio_google_maps', 'x_mant_servicio', 'x_mant_cantidad',
+# x_mant_cantidad no sirve para filtrar: es una selección que casi todos los contactos tienen en '1' por defecto
+CAMPOS_OPCIONALES = ['x_studio_google_maps_1', 'x_studio_google_maps', 'x_mant_servicio',
                      'x_studio_cod_contrato_ins', 'x_studio_cod_contrato_mant']
 MAX_INTENTOS = 3
 
@@ -30,8 +31,6 @@ def _dominio(existentes):
     condiciones = []
     if 'x_mant_servicio' in existentes:
         condiciones.append(('x_mant_servicio', '!=', False))
-    if 'x_mant_cantidad' in existentes:
-        condiciones.append(('x_mant_cantidad', '>', 0))
     if 'x_studio_cod_contrato_mant' in existentes:
         condiciones.append(('x_studio_cod_contrato_mant', '!=', False))
     if 'x_studio_cod_contrato_ins' in existentes:
@@ -43,7 +42,7 @@ def _dominio(existentes):
 
 
 def _tipo(c):
-    mantenimiento = c.get('x_mant_servicio') or (c.get('x_mant_cantidad') or 0) > 0 or c.get('x_studio_cod_contrato_mant')
+    mantenimiento = c.get('x_mant_servicio') or _texto(c.get('x_studio_cod_contrato_mant'))
     if mantenimiento:
         return Lugar.Tipo.CLIENTE_MANTENIMIENTO
     return Lugar.Tipo.CLIENTE_INSTALACION
