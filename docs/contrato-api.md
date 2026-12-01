@@ -254,7 +254,20 @@ El recorrido de un día (por defecto hoy, hora de La Paz) — mapa, línea de ti
   vuelven, saltos de más de 180 km/h, duplicados). Un hueco de más de 20 min sin puntos corta el
   trayecto: no se dibuja ni se suma distancia a través de él (p. ej. el almuerzo).
 - La distancia no cuenta el "temblor" del GPS dentro de las paradas.
-- `en_jornada_min` descuenta las pausas. Dirección de las paradas y "en sucursal": Fase 2.
+- `en_jornada_min` suma el tiempo de las jornadas (el almuerzo marcado queda entre dos jornadas
+  y no cuenta). Dirección de las paradas y "en sucursal": Fase 2.
+- El panel arma la línea de tiempo en "pasos" (parada / tramo A → B) a partir de esto: al elegir un
+  tramo se resalta solo ese pedazo del recorrido.
+
+### GET /tecnicos/{id}/dias?mes=YYYY-MM
+Días del mes con jornada (por defecto el mes actual), para el calendario del recorrido: los días
+que no vienen se muestran tachados ("sin jornada").
+```
+← { "mes": "2026-11",
+    "dias": [ { "fecha": "2026-11-10", "ubicaciones": 412 },   // fecha de la ENTRADA, hora de La Paz
+              { "fecha": "2026-11-28", "ubicaciones": 0 } ] }  // jornada sin puntos (app cerrada…)
+```
+- `mes` inválido → 400 `DATOS_INVALIDOS`.
 
 ### GET /tecnicos/{id}/historial
 Lista de jornadas pasadas con resumen (fecha, horas en campo, distancia…).

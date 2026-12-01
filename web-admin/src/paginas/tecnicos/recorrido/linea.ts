@@ -170,6 +170,69 @@ export function construirLinea(r: Recorrido, ahora: number = Date.now()): Evento
   return eventos
 }
 
+/**
+ * Un "paso" del día, como en la Cronología de Google: una parada, o el tramo entre dos (A → B).
+ * Los trayectos seguidos (cortados por "sin datos") forman un solo tramo.
+ */
+export interface Paso {
+  tipo: 'parada' | 'tramo'
+  /** Índices de los eventos de la línea de tiempo que lo forman. */
+  eventos: number[]
+  inicio: number
+  fin: number
+  desde: string
+  hasta: string
+  metros: number
+  /** El tramo tiene huecos sin datos del GPS. */
+  conHuecos: boolean
+  /** Número de la parada (solo `parada`). */
+  numero?: number
+}
+
+function nombreDe(e: Evento | undefined, comoOrigen: boolean): string {
+  if (!e) return comoOrigen ? 'Inicio' : 'Fin'
+  switch (e.tipo) {
+    case 'parada': return `Parada ${e.numero}`
+    case 'entrada': return e.regreso ? 'Regreso del almuerzo' : 'Entrada'
+    case 'salida': return e.almuerzo ? 'Salida al almuerzo' : 'Salida'
+    case 'en_curso': return 'Ahora'
+    default: return comoOrigen ? 'Inicio' : 'Fin'
+  }
+}
+
+export function construirPasos(eventos: Evento[]): Paso[] {
+  const pasos: Paso[] = []
+  let tramo: Paso | null = null
+  const cerrar = (destino: Evento | undefined) => {
+    if (!tramo) return
+    tramo.hasta = nombreDe(destino, false)
+    pasos.push(tramo)
+    tramo = null
+  }
+  eventos.forEach((e, i) => {
+    if (e.tipo === 'trayecto' || e.tipo === 'sin_datos') {
+      if (!tramo) {
+        // Origen: el último evento "con lugar" antes del tramo
+        let k = i - 1
+        while (k >= 0 && (eventos[k].tipo === 'trayecto' || eventos[k].tipo === 'sin_datos')) k--
+        tramo = { tipo: 'tramo', eventos: [], inicio: e.inicio, fin: e.fin, desde: nombreDe(eventos[k], true), hasta: '', metros: 0, conHuecos: false }
+      }
+      tramo.eventos.push(i)
+      tramo.fin = e.fin
+      if (e.tipo === 'trayecto') tramo.metros += e.metros
+      else tramo.conHuecos = true
+      return
+    }
+    cerrar(e)
+    if (e.tipo === 'parada') {
+      const nombre = `Parada ${e.numero}`
+      pasos.push({ tipo: 'parada', eventos: [i], inicio: e.inicio, fin: e.fin, desde: nombre, hasta: nombre, metros: 0, conHuecos: false, numero: e.numero })
+    }
+  })
+  cerrar(undefined)
+  return pasos
+}
+
 /** Dónde estaba a la hora `t` (interpolando entre puntos). null si está en un hueco sin datos. */
 export function posicionEn(puntos: PuntoRecorrido[], t: number): { lat: number; lng: number } | null {
   if (!puntos.length) return null

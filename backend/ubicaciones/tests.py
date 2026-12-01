@@ -119,3 +119,16 @@ class RecorridoEndpointTest(TestCase):
         self.assertEqual((r.json()['jornadas'], r.json()['puntos'], r.json()['pausas']), ([], [], []))
         r = self.client.get(f'/api/v1/tecnicos/{self.t.pk}/recorrido?fecha=ayer', **self.auth)
         self.assertEqual(r.status_code, 400)
+
+    def test_dias_con_jornada_del_mes(self):
+        # Entrada a las 23:30 de La Paz del 30/11 (ya es 1/12 en UTC): cuenta el 30 de noviembre
+        Jornada.objects.create(tecnico=self.t, inicio=lp(23, 30) + timedelta(days=20))
+        r = self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=2026-11', **self.auth)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'mes': '2026-11', 'dias': [
+            {'fecha': '2026-11-10', 'ubicaciones': 4},
+            {'fecha': '2026-11-11', 'ubicaciones': 1},
+            {'fecha': '2026-11-30', 'ubicaciones': 0},
+        ]})
+        self.assertEqual(self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=2026-12', **self.auth).json()['dias'], [])
+        self.assertEqual(self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=nov', **self.auth).status_code, 400)

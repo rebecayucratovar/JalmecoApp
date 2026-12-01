@@ -45,7 +45,7 @@ export function Reproductor({ desde, hasta, valor, reproduciendo, velocidad, alC
 
   const alFinal = valor >= hasta
   return (
-    <div className="flex flex-wrap items-center gap-3 border-t bg-card px-3 py-2.5">
+    <div className="flex items-center gap-2 border-t bg-card px-3 py-2.5 sm:gap-3">
       <Button
         size="icon"
         className="rounded-full"
@@ -57,7 +57,7 @@ export function Reproductor({ desde, hasta, valor, reproduciendo, velocidad, alC
       >
         {reproduciendo ? <PauseIcon /> : <PlayIcon />}
       </Button>
-      <Button variant="ghost" size="icon-sm" onClick={() => alCambiar(desde)} aria-label="Volver al inicio">
+      <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" onClick={() => alCambiar(desde)} aria-label="Volver al inicio">
         <RotateCcwIcon />
       </Button>
       <span className="w-11 text-sm font-medium tabular-nums">{hora(new Date(valor))}</span>
@@ -69,10 +69,10 @@ export function Reproductor({ desde, hasta, valor, reproduciendo, velocidad, alC
         value={valor}
         onChange={(e) => alCambiar(Number(e.target.value))}
         aria-label="Hora del recorrido"
-        className="h-1.5 min-w-32 flex-1 cursor-pointer accent-[var(--petroleo)]"
+        className="h-1.5 min-w-16 flex-1 cursor-pointer accent-[var(--petroleo)]"
       />
-      <span className="w-11 text-sm text-muted-foreground tabular-nums">{hora(new Date(hasta))}</span>
-      <div className="flex rounded-lg border p-0.5" role="group" aria-label="Velocidad">
+      <span className="hidden w-11 text-sm text-muted-foreground tabular-nums sm:inline">{hora(new Date(hasta))}</span>
+      <div className="flex shrink-0 rounded-lg border p-0.5" role="group" aria-label="Velocidad">
         {VELOCIDADES.map((v) => (
           <button
             key={v}

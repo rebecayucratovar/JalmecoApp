@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { hoyLaPaz, sumarDias, type PuntoRecorrido, type Recorrido } from './datos'
-import { construirLinea, distanciaTexto, duracion, posicionEn, tramos } from './linea'
+import { grillaDelMes, sumarMeses } from './Calendario'
+import { construirLinea, construirPasos, distanciaTexto, duracion, posicionEn, tramos } from './linea'
+import { puntosDelTramo } from './MapaRecorrido'
 
 // Horas de La Paz (UTC−4) del 10/11/2026
 const lp = (h: number, m = 0) => `2026-11-10T${String(h + 4).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`
@@ -114,5 +116,41 @@ describe('formatos y fechas', () => {
     expect(hoyLaPaz(new Date('2026-11-12T02:30:00Z'))).toBe('2026-11-11') // 22:30 del 11 en La Paz
     expect(sumarDias('2026-11-30', 1)).toBe('2026-12-01')
     expect(sumarDias('2026-01-01', -1)).toBe('2025-12-31')
+  })
+})
+
+describe('pasos (parada / tramo A → B)', () => {
+  it('une los trayectos seguidos en un tramo con su origen y destino', () => {
+    const r = recorrido({ pausas: [] })
+    const eventos = construirLinea(r)
+    const pasos = construirPasos(eventos)
+    expect(pasos.map((p) => `${p.tipo}:${p.desde}→${p.hasta}`)).toEqual([
+      'tramo:Entrada→Parada 1',
+      'parada:Parada 1→Parada 1',
+      'tramo:Parada 1→Salida', // 9:00–17:00, con huecos sin GPS
+    ])
+    const ultimo = pasos[2]
+    expect(ultimo.conHuecos).toBe(true)
+    expect(ultimo.eventos.every((i) => ['trayecto', 'sin_datos'].includes(eventos[i].tipo))).toBe(true)
+    expect(pasos[0].metros).toBeGreaterThan(2000)
+  })
+
+  it('puntos del tramo: incluye el punto anterior y el siguiente', () => {
+    const r = recorrido()
+    expect(puntosDelTramo(r.puntos, t(8, 5), t(8, 15)).map((p) => p.hora)).toEqual([lp(8, 0), lp(8, 10), lp(8, 20)])
+    expect(puntosDelTramo(r.puntos, t(18), t(19))).toEqual([])
+  })
+})
+
+describe('calendario', () => {
+  it('grilla de lunes a domingo', () => {
+    const g = grillaDelMes('2026-11') // 1/11/2026 es domingo
+    expect(g.slice(0, 7)).toEqual([null, null, null, null, null, null, '2026-11-01'])
+    expect(g[g.length - 1]).toBe('2026-11-30')
+    expect(grillaDelMes('2026-02').filter(Boolean)).toHaveLength(28)
+  })
+  it('suma meses cruzando el año', () => {
+    expect(sumarMeses('2026-12', 1)).toBe('2027-01')
+    expect(sumarMeses('2026-01', -1)).toBe('2025-12')
   })
 })

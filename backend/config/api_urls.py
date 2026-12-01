@@ -8,7 +8,7 @@ from jornadas.views import MiEstadoView
 from odoo_sync.views import (
     ImportarOdooView, OdooEmpleadosView, OdooEstadoView, OdooProbarView, OdooSincronizarView,
 )
-from ubicaciones.views import MapaEnVivoView, MisUbicacionesView, RecorridoView
+from ubicaciones.views import DiasConJornadaView, MapaEnVivoView, MisUbicacionesView, RecorridoView
 from usuarios.views import (
     LoginAdminView, LoginTecnicoView, MiDispositivoView, MiPerfilView, MiSeguimientoDetenidoView, RefreshView,
 )
@@ -40,6 +40,7 @@ urlpatterns = [
     path('tecnicos/<int:pk>', TecnicoView.as_view(), name='tecnico'),
     path('tecnicos/<int:pk>/pin', TecnicoPinView.as_view(), name='tecnico-pin'),
     path('tecnicos/<int:pk>/recorrido', RecorridoView.as_view(), name='tecnico-recorrido'),
+    path('tecnicos/<int:pk>/dias', DiasConJornadaView.as_view(), name='tecnico-dias'),
     path('alertas', AlertasView.as_view(), name='alertas'),
     path('alertas/resumen', ResumenAlertasView.as_view(), name='alertas-resumen'),
     path('alertas/correo-prueba', CorreoPruebaView.as_view(), name='alertas-correo-prueba'),

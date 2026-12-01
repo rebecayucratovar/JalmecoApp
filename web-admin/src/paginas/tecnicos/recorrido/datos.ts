@@ -40,3 +40,19 @@ export function useRecorrido(id: number, fecha: string) {
       consultaAnterior?.queryKey[1] === id ? anterior : undefined, // sin parpadeo al cambiar de día
   })
 }
+
+export interface DiasConJornada {
+  mes: string
+  dias: { fecha: string; ubicaciones: number }[]
+}
+
+/** Días del mes (`AAAA-MM`) con jornada, para marcar el calendario. */
+export function useDiasConJornada(id: number, mes: string, activo = true) {
+  const { api } = useSesion()
+  return useQuery({
+    queryKey: ['recorrido-dias', id, mes],
+    queryFn: ({ signal }) => api.get<DiasConJornada>(`tecnicos/${id}/dias?mes=${mes}`, signal),
+    enabled: activo,
+    staleTime: 60_000,
+  })
+}

@@ -1,20 +1,24 @@
-import { ChevronLeftIcon, ChevronRightIcon, Loader2Icon, MaximizeIcon, RouteIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  ArrowRightIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  Loader2Icon,
+  LocateFixedIcon,
+  RouteIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { hora } from '@/lib/formato'
 
+import { Calendario, fechaLarga } from './Calendario'
 import { hoyLaPaz, sumarDias, useRecorrido, type Recorrido } from './datos'
-import { construirLinea, distanciaTexto, duracion, posicionEn, type Evento } from './linea'
+import { construirLinea, construirPasos, distanciaTexto, duracion, posicionEn, type Evento, type Paso } from './linea'
 import { LineaTiempo } from './LineaTiempo'
-import { MapaRecorrido, type Enfoque } from './MapaRecorrido'
+import { MapaRecorrido, puntosDelTramo, type Enfoque } from './MapaRecorrido'
 import { Reproductor, type Velocidad } from './Reproductor'
-
-const fechaLarga = (fecha: string) =>
-  new Intl.DateTimeFormat('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
-    new Date(`${fecha}T12:00:00Z`),
-  )
 
 export function RecorridoPestana({ tecnicoId }: { tecnicoId: number }) {
   const hoy = hoyLaPaz()
@@ -23,26 +27,26 @@ export function RecorridoPestana({ tecnicoId }: { tecnicoId: number }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="icon" onClick={() => setFecha((f) => sumarDias(f, -1))} aria-label="Día anterior">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Button variant="outline" size="icon" className="size-10 shrink-0" onClick={() => setFecha((f) => sumarDias(f, -1))} aria-label="Día anterior">
             <ChevronLeftIcon />
           </Button>
-          <Input
-            type="date"
-            value={fecha}
-            max={hoy}
-            onChange={(e) => e.target.value && setFecha(e.target.value)}
-            aria-label="Fecha del recorrido"
-            className="h-10 w-40"
-          />
-          <Button variant="outline" size="icon" onClick={() => setFecha((f) => sumarDias(f, 1))} disabled={fecha >= hoy} aria-label="Día siguiente">
+          <Calendario tecnicoId={tecnicoId} fecha={fecha} hoy={hoy} alElegir={setFecha} />
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-10 shrink-0"
+            onClick={() => setFecha((f) => sumarDias(f, 1))}
+            disabled={fecha >= hoy}
+            aria-label="Día siguiente"
+          >
             <ChevronRightIcon />
           </Button>
           {fecha !== hoy && (
             <Button variant="ghost" size="sm" onClick={() => setFecha(hoy)}>Hoy</Button>
           )}
-          {consulta.isFetching && <Loader2Icon className="ml-1 size-4 animate-spin text-muted-foreground" aria-label="Actualizando" />}
+          {consulta.isFetching && <Loader2Icon className="ml-1 size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Actualizando" />}
         </div>
         {consulta.data && consulta.data.jornadas.length > 0 && <Resumen r={consulta.data} />}
       </div>
@@ -81,7 +85,7 @@ function Resumen({ r }: { r: Recorrido }) {
     ['Distancia', distanciaTexto(r.resumen.distancia_km * 1000)],
   ]
   return (
-    <dl className="flex flex-wrap gap-x-6 gap-y-2">
+    <dl className="grid grid-cols-3 gap-x-6 gap-y-2 sm:flex sm:flex-wrap">
       {datos.map(([etiqueta, valor]) => (
         <div key={etiqueta}>
           <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
@@ -92,116 +96,225 @@ function Resumen({ r }: { r: Recorrido }) {
   )
 }
 
+const ms = (iso: string) => new Date(iso).getTime()
+
 function Vista({ r, fecha }: { r: Recorrido; fecha: string }) {
   const eventos = useMemo(() => construirLinea(r), [r])
-  const desde = r.puntos.length ? new Date(r.puntos[0].hora).getTime() : 0
-  const hasta = r.puntos.length ? new Date(r.puntos[r.puntos.length - 1].hora).getTime() : 0
+  const pasos = useMemo(() => construirPasos(eventos), [eventos])
+  const desdeDia = r.puntos.length ? ms(r.puntos[0].hora) : 0
+  const hastaDia = r.puntos.length ? ms(r.puntos[r.puntos.length - 1].hora) : 0
 
   const [activo, setActivo] = useState<number | null>(null)
+  const [pasoActivo, setPasoActivo] = useState<number | null>(null)
   const [enfoque, setEnfoque] = useState<{ e: Enfoque; n: number }>({ e: { tipo: 'todo' }, n: 0 })
   const [horaRepro, setHoraRepro] = useState<number | null>(null)
   const [reproduciendo, setReproduciendo] = useState(false)
   const [velocidad, setVelocidad] = useState<Velocidad>(5)
 
+  const paso: Paso | null = pasoActivo != null ? pasos[pasoActivo] ?? null : null
+  const tramo = paso?.tipo === 'tramo' ? paso : null
+  // Con un tramo elegido, el reproductor recorre solo ese tramo
+  const desde = tramo ? Math.max(tramo.inicio, desdeDia) : desdeDia
+  const hasta = tramo ? Math.min(tramo.fin, hastaDia) : hastaDia
+
   const enfocar = (e: Enfoque) => setEnfoque((x) => ({ e, n: x.n + 1 }))
   const alCambiarHora = useCallback((t: number) => setHoraRepro(t), [])
   const alReproducir = useCallback((si: boolean) => {
     setReproduciendo(si)
-    if (si) setHoraRepro((t) => t ?? desde)
-  }, [desde])
+    if (si) setHoraRepro((t) => (t != null && t >= desde && t <= hasta ? t : desde))
+  }, [desde, hasta])
+
+  function enfoqueDe(p: Paso): Enfoque | null {
+    if (p.tipo === 'parada') {
+      const e = eventos[p.eventos[0]]
+      return e.tipo === 'parada' ? { tipo: 'punto', lat: e.parada.lat, lng: e.parada.lng } : null
+    }
+    const zona = puntosDelTramo(r.puntos, p.inicio, p.fin)
+    return zona.length ? { tipo: 'zona', puntos: zona } : null
+  }
+
+  function elegirPaso(k: number) {
+    const p = pasos[k]
+    if (!p) return
+    setReproduciendo(false)
+    setPasoActivo(k)
+    setActivo(p.eventos[0])
+    const e = enfoqueDe(p)
+    if (e) enfocar(e)
+    setHoraRepro(p.tipo === 'parada' ? p.inicio : null)
+  }
 
   function elegir(i: number) {
+    const k = pasos.findIndex((p) => p.eventos.includes(i))
+    if (k >= 0) {
+      elegirPaso(k)
+      return
+    }
+    // Entrada, salida, almuerzo, en curso: se muestra dónde estaba a esa hora
+    setReproduciendo(false)
+    setPasoActivo(null)
     setActivo(i)
     const e: Evento = eventos[i]
-    if (e.tipo === 'parada') {
-      enfocar({ tipo: 'punto', lat: e.parada.lat, lng: e.parada.lng })
-      setHoraRepro(e.inicio)
-    } else if (e.tipo === 'trayecto' || e.tipo === 'sin_datos' || e.tipo === 'pausa') {
+    if (e.tipo === 'pausa') {
       const zona = r.puntos.filter((p) => {
-        const t = new Date(p.hora).getTime()
+        const t = ms(p.hora)
         return t >= e.inicio - 60_000 && t <= e.fin + 60_000
       })
       if (zona.length) enfocar({ tipo: 'zona', puntos: zona })
       setHoraRepro(e.inicio)
-    } else {
+    } else if ('hora' in e) {
       const pos = posicionEn(r.puntos, e.hora)
       if (pos) enfocar({ tipo: 'punto', ...pos })
-      setHoraRepro(Math.min(Math.max(e.hora, desde), hasta))
+      setHoraRepro(Math.min(Math.max(e.hora, desdeDia), hastaDia))
     }
+  }
+
+  function verTodo() {
+    setReproduciendo(false)
+    setActivo(null)
+    setPasoActivo(null)
+    setHoraRepro(null)
+    enfocar({ tipo: 'todo' })
+  }
+
+  function centrar() {
+    const e = paso ? enfoqueDe(paso) : null
+    enfocar(e ?? { tipo: 'todo' })
   }
 
   const paradaActiva = activo != null && eventos[activo]?.tipo === 'parada' ? (eventos[activo] as { numero: number }).numero : null
   const terminada = r.jornadas.every((j) => j.fin != null)
+  const sinPuntos = r.puntos.length === 0
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-      <div className="relative isolate flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card">
-        <div className="relative h-[420px] lg:h-[540px]">
-          {r.puntos.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-              <TriangleAlertIcon className="size-6 text-aviso" />
-              <p className="font-medium">La jornada no tiene ubicaciones</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                El celular no envió datos (app cerrada, sin permisos o sin señal). Si tiene puntos guardados sin
-                conexión, aparecerán cuando los envíe.
-              </p>
-            </div>
-          ) : (
-            <>
-              <MapaRecorrido
-                puntos={r.puntos}
-                paradas={r.paradas}
-                paradaActiva={paradaActiva}
-                posicion={horaRepro != null ? posicionEn(r.puntos, horaRepro) : null}
-                horaReproduccion={horaRepro}
-                enfoque={enfoque.e}
-                enfoqueN={enfoque.n}
-                terminada={terminada}
-                alElegirParada={(n) => {
-                  const i = eventos.findIndex((e) => e.tipo === 'parada' && e.numero === n)
-                  if (i >= 0) elegir(i)
-                }}
-              />
-              <Button
-                variant="outline"
-                size="icon"
-                className="absolute top-3 right-3 z-[1000] bg-card shadow-sm"
-                onClick={() => {
-                  setActivo(null)
-                  enfocar({ tipo: 'todo' })
-                }}
-                aria-label="Ver todo el recorrido"
-              >
-                <MaximizeIcon />
-              </Button>
-            </>
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      {/* En celular el mapa queda fijo arriba y la línea de tiempo pasa por debajo (como la Cronología) */}
+      <div className="sticky top-0 z-10 -mx-4 lg:static lg:mx-0">
+        <div className="relative isolate flex flex-col overflow-hidden border-y bg-card shadow-sm lg:rounded-xl lg:border lg:shadow-none">
+          <div className="relative h-[42svh] min-h-64 lg:h-[min(600px,calc(100dvh-16rem))] lg:min-h-[420px]">
+            {sinPuntos ? (
+              <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+                <TriangleAlertIcon className="size-6 text-aviso" />
+                <p className="font-medium">La jornada no tiene ubicaciones</p>
+                <p className="max-w-sm text-sm text-muted-foreground">
+                  El celular no envió datos (app cerrada, sin permisos o sin señal). Si tiene puntos guardados sin
+                  conexión, aparecerán cuando los envíe.
+                </p>
+              </div>
+            ) : (
+              <>
+                <MapaRecorrido
+                  puntos={r.puntos}
+                  paradas={r.paradas}
+                  paradaActiva={paradaActiva}
+                  posicion={horaRepro != null ? posicionEn(r.puntos, horaRepro) : null}
+                  horaReproduccion={horaRepro}
+                  enfoque={enfoque.e}
+                  enfoqueN={enfoque.n}
+                  terminada={terminada}
+                  resaltado={tramo ? { inicio: tramo.inicio, fin: tramo.fin } : null}
+                  alElegirParada={(n) => {
+                    const k = pasos.findIndex((p) => p.tipo === 'parada' && p.numero === n)
+                    if (k >= 0) elegirPaso(k)
+                  }}
+                />
+                {paso && (
+                  <BarraPaso
+                    paso={paso}
+                    anterior={pasoActivo! > 0 ? () => elegirPaso(pasoActivo! - 1) : undefined}
+                    siguiente={pasoActivo! < pasos.length - 1 ? () => elegirPaso(pasoActivo! + 1) : undefined}
+                    alCerrar={verTodo}
+                  />
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="absolute top-3 right-3 z-[1000] h-9 bg-card shadow-md"
+                  onClick={centrar}
+                  aria-label={paso ? 'Centrar el mapa en el tramo' : 'Centrar el mapa en el recorrido'}
+                  title={paso ? 'Centrar en el tramo' : 'Centrar en todo el recorrido'}
+                >
+                  <LocateFixedIcon /> <span className="hidden sm:inline">Centrar</span>
+                </Button>
+              </>
+            )}
+          </div>
+          {r.puntos.length > 1 && hasta > desde && (
+            <Reproductor
+              desde={desde}
+              hasta={hasta}
+              valor={horaRepro != null && horaRepro >= desde && horaRepro <= hasta ? horaRepro : desde}
+              reproduciendo={reproduciendo}
+              velocidad={velocidad}
+              alCambiar={alCambiarHora}
+              alReproducir={alReproducir}
+              alVelocidad={setVelocidad}
+            />
           )}
         </div>
-        {r.puntos.length > 1 && (
-          <Reproductor
-            desde={desde}
-            hasta={hasta}
-            valor={horaRepro ?? desde}
-            reproduciendo={reproduciendo}
-            velocidad={velocidad}
-            alCambiar={alCambiarHora}
-            alReproducir={alReproducir}
-            alVelocidad={setVelocidad}
-          />
-        )}
       </div>
 
-      <section className="flex max-h-[600px] min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label="Línea de tiempo">
-        <div className="border-b p-4">
-          <h3 className="font-semibold">Línea de tiempo</h3>
-          <p className="text-xs text-muted-foreground">
-            {fechaLarga(fecha)} · toca un tramo para verlo en el mapa
-          </p>
+      <section
+        className="-mx-4 flex min-h-0 flex-col rounded-t-2xl border-t bg-card lg:mx-0 lg:h-[calc(min(600px,calc(100dvh-16rem))+3.75rem)] lg:min-h-[480px] lg:overflow-hidden lg:rounded-xl lg:border"
+        aria-label="Línea de tiempo"
+      >
+        <div className="flex items-start justify-between gap-3 border-b p-4">
+          <div className="min-w-0">
+            <h3 className="font-semibold">Línea de tiempo</h3>
+            <p className="text-xs text-muted-foreground first-letter:uppercase">
+              {fechaLarga(fecha)} · toca una parada o un tramo para verlo solo
+            </p>
+          </div>
+          {(paso || activo != null) && (
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={verTodo}>Todo el día</Button>
+          )}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <LineaTiempo eventos={eventos} activo={activo} alElegir={elegir} />
+        <div className="min-h-0 flex-1 lg:overflow-y-auto">
+          <LineaTiempo eventos={eventos} activo={activo} marcados={paso?.eventos} alElegir={elegir} />
         </div>
       </section>
+    </div>
+  )
+}
+
+/** Sobre el mapa: qué tramo se está viendo (A → B), con anterior/siguiente y volver a todo el día. */
+function BarraPaso({ paso, anterior, siguiente, alCerrar }: { paso: Paso; anterior?: () => void; siguiente?: () => void; alCerrar(): void }) {
+  const minutos = (paso.fin - paso.inicio) / 60_000
+  const detalle = [
+    `${hora(new Date(paso.inicio))}–${hora(new Date(paso.fin))}`,
+    duracion(minutos),
+    paso.tipo === 'tramo' && paso.metros >= 50 ? distanciaTexto(paso.metros) : null,
+    paso.tipo === 'tramo' && paso.conHuecos ? 'con huecos sin GPS' : null,
+  ].filter(Boolean)
+  return (
+    <div
+      className="absolute top-3 left-3 z-[1000] flex max-w-[calc(100%-4.75rem)] items-center gap-1 rounded-xl border bg-card/95 p-1 shadow-md backdrop-blur sm:max-w-[calc(100%-9rem)]"
+      role="status"
+      aria-live="polite"
+    >
+      <Button variant="ghost" size="icon-sm" onClick={anterior} disabled={!anterior} aria-label="Tramo anterior">
+        <ChevronLeftIcon />
+      </Button>
+      <div className="min-w-0 px-1">
+        <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
+          {paso.tipo === 'parada' ? (
+            paso.desde
+          ) : (
+            <>
+              <span className="truncate">{paso.desde}</span>
+              <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="a" />
+              <span className="truncate">{paso.hasta}</span>
+            </>
+          )}
+        </p>
+        <p className="truncate text-xs text-muted-foreground tabular-nums">{detalle.join(' · ')}</p>
+      </div>
+      <Button variant="ghost" size="icon-sm" onClick={siguiente} disabled={!siguiente} aria-label="Tramo siguiente">
+        <ChevronRightIcon />
+      </Button>
+      <Button variant="ghost" size="icon-sm" onClick={alCerrar} aria-label="Ver todo el día">
+        <XIcon />
+      </Button>
     </div>
   )
 }

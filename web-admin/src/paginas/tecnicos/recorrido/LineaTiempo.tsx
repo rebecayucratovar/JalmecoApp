@@ -9,12 +9,14 @@ import { distanciaTexto, duracion, type Evento } from './linea'
 interface Props {
   eventos: Evento[]
   activo: number | null
+  /** Eventos del tramo elegido (A → B), además del activo. */
+  marcados?: number[]
   alElegir(indice: number): void
 }
 
 const minutos = (desde: number, hasta: number) => (hasta - desde) / 60_000
 
-export function LineaTiempo({ eventos, activo, alElegir }: Props) {
+export function LineaTiempo({ eventos, activo, marcados = [], alElegir }: Props) {
   const lista = useRef<HTMLOListElement>(null)
   useEffect(() => {
     if (activo == null) return
@@ -24,15 +26,16 @@ export function LineaTiempo({ eventos, activo, alElegir }: Props) {
   return (
     <ol ref={lista} className="space-y-1 p-3">
       {eventos.map((e, i) => (
-        <li key={i} data-i={i}>
+        // En celular el mapa queda fijo arriba: que el evento elegido no quede debajo
+        <li key={i} data-i={i} className="scroll-mt-[calc(42svh+5.5rem)] lg:scroll-mt-2">
           <button
             type="button"
             onClick={() => alElegir(i)}
-            aria-current={activo === i || undefined}
+            aria-current={activo === i || marcados.includes(i) || undefined}
             className={cn(
               'flex w-full items-start gap-3 rounded-lg px-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
               e.tipo === 'trayecto' || e.tipo === 'sin_datos' ? 'py-1.5' : 'py-2.5',
-              activo === i ? 'bg-accent' : 'hover:bg-muted',
+              activo === i || marcados.includes(i) ? 'bg-accent' : 'hover:bg-muted',
             )}
           >
             <Contenido evento={e} />
