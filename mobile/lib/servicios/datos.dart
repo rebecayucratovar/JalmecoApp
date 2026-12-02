@@ -59,6 +59,10 @@ class Datos extends ChangeNotifier {
     try {
       final j = await api.get('mi/estado') as Map<String, dynamic>;
       estado = EstadoJornada.fromJson(j);
+      // El admin activó o quitó la grabación de llamadas: la pantalla de permisos lo sigue
+      if ((api.sesion.tecnico?['grabar_llamadas'] == true) != estado!.grabarLlamadas) {
+        api.sesion.actualizarTecnico({'grabar_llamadas': estado!.grabarLlamadas});
+      }
       _actualizarVerificacion();
       bateria = await _bateria();
       enLinea = true;

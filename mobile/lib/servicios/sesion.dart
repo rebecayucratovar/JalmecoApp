@@ -51,6 +51,14 @@ class Sesion extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Cambia datos guardados del técnico (p. ej. `grabar_llamadas` al llegar de mi/estado).
+  Future<void> actualizarTecnico(Map<String, dynamic> cambios) async {
+    if (tecnico == null) return;
+    tecnico = {...tecnico!, ...cambios};
+    await _almacen.write(key: _kTecnico, value: jsonEncode(tecnico));
+    notifyListeners();
+  }
+
   Future<void> actualizarAccess(String nuevo) async {
     access = nuevo;
     await _almacen.write(key: _kAccess, value: nuevo);

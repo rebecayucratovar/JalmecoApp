@@ -10,10 +10,19 @@ class FuenteFalsa implements FuentePermisos {
   bool bateria = false;
   String marca = 'samsung';
   int ajustesAbiertos = 0;
+  bool microfono = false;
+  bool registro = false;
+  bool accesibilidad = false;
 
   @override
   Future<EstadoPermisos> leer() async => EstadoPermisos(
-      ubicacion: ubicacion, notificaciones: notificaciones, notificacionesBloqueadas: false, bateria: bateria);
+      ubicacion: ubicacion,
+      notificaciones: notificaciones,
+      notificacionesBloqueadas: false,
+      bateria: bateria,
+      microfono: microfono,
+      registroLlamadas: registro,
+      accesibilidad: accesibilidad);
   @override
   Future<void> pedirUbicacion() async => ubicacion = EstadoUbicacion.soloEnUso;
   @override
@@ -26,10 +35,36 @@ class FuenteFalsa implements FuentePermisos {
   Future<void> abrirAjustes() async => ajustesAbiertos++;
   @override
   Future<String> fabricante() async => marca;
+  @override
+  Future<void> pedirMicrofono() async => microfono = true;
+  @override
+  Future<void> pedirRegistroLlamadas() async => registro = true;
+  @override
+  Future<void> abrirAccesibilidad() async => accesibilidad = true;
 }
 
 void main() {
   group('Permisos (lógica)', () {
+    test('a quien graba llamadas también le pide micrófono, registro y accesibilidad', () async {
+      final f = FuenteFalsa()
+        ..ubicacion = EstadoUbicacion.siempre
+        ..notificaciones = true;
+      final p = Permisos(f);
+      await p.revisar();
+      expect(p.mostrarPantalla, isFalse);
+
+      p.grabarLlamadas = true; // el admin se la activó
+      expect(p.mostrarPantalla, isTrue);
+      await p.pedirMicrofono();
+      await p.pedirRegistroLlamadas();
+      expect(p.listos, isFalse); // falta la accesibilidad
+      await p.abrirAccesibilidad();
+      await p.revisar(); // al volver de Ajustes
+      expect(p.listos, isTrue);
+      p.aceptar();
+      expect(p.mostrarPantalla, isFalse);
+    });
+
     test('con todo concedido al abrir la app no se muestra la pantalla', () async {
       final f = FuenteFalsa()
         ..ubicacion = EstadoUbicacion.siempre

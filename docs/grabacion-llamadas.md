@@ -113,9 +113,15 @@ R2, Wasabi), con el mismo diseño.
 
 - Panel: Técnicos → Editar datos → «Grabar llamadas de trabajo». Dar el permiso de escuchar en
   `/admin` → Administradores → «Puede escuchar grabaciones».
-- App: instalar el APK; en Inicio aparece «Activa la grabación de llamadas» → completar los pasos.
-  Con la jornada abierta (entrada marcada en Odoo), hacer una llamada normal y una de WhatsApp de
-  15–20 s, sin altavoz y avisando a la otra persona. A los ~2 min aparecen en el panel (Llamadas).
+- App: al iniciar sesión, «Antes de empezar» pide también micrófono, registro de llamadas y el servicio
+  de accesibilidad (sin ellos no deja continuar). Si se lo activan a alguien que ya usa la app, la
+  pantalla vuelve a aparecer en la próxima consulta (≤ 2 min). Si luego se apaga la accesibilidad,
+  Inicio muestra «Activa la grabación de llamadas» y, en jornada, a los 3 min llega la alerta.
+- Con la jornada abierta, hacer una llamada normal y una de WhatsApp de 15–20 s, sin altavoz y
+  avisando a la otra persona. A los ~2 min aparecen en el panel (Llamadas).
+- En desarrollo no corre el worker (también consultaría Odoo): la jornada se abre a mano en el
+  `/admin` (Jornadas → agregar, estado activa) y el volumen se sube con
+  `docker compose exec backend python manage.py procesar_grabaciones`.
 - La versión de desarrollo ("Jalmeco GPS (dev)") tiene además la pantalla de pruebas (desde el login),
   con "Grabar aunque no haya jornada" y la elección de fuente de audio. La bitácora se lee con:
   `adb shell "run-as com.jalmeco.jalmeco_gps.dev cat files/grabaciones/eventos.log"`.

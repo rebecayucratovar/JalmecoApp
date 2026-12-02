@@ -4,7 +4,8 @@ import '../servicios/permisos.dart';
 import '../tema.dart';
 import '../widgets/marca.dart';
 
-/// "Antes de empezar": ubicación (2 pasos), notificaciones y batería.
+/// "Antes de empezar": ubicación (2 pasos), notificaciones y batería; y, a quien el admin le activó
+/// la grabación de llamadas, también micrófono, registro de llamadas y el servicio de accesibilidad.
 class PermisosPantalla extends StatefulWidget {
   const PermisosPantalla({super.key, required this.permisos});
 
@@ -69,6 +70,34 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
                             _bateria(e, p),
                           ]),
                         ),
+                        if (p.grabarLlamadas) ...[
+                          const SizedBox(height: 28),
+                          const Text('Grabación de llamadas de trabajo',
+                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Tus llamadas de trabajo (teléfono y WhatsApp) se graban solo durante tu jornada, '
+                            'como respaldo para ti y para el cliente. Mientras se graba verás el aviso '
+                            '«Grabando llamada como respaldo». No puedes escucharlas ni borrarlas: se envían '
+                            'solas a la empresa.',
+                            style: TextStyle(fontSize: 15, color: Colores.textoSuave, height: 1.4),
+                          ),
+                          const SizedBox(height: 16),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: Colores.superficie,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Column(children: [
+                              _microfono(e),
+                              const Divider(height: 1, color: Colores.borde),
+                              _registroLlamadas(e),
+                              const Divider(height: 1, color: Colores.borde),
+                              _accesibilidad(e),
+                            ]),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -77,14 +106,16 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                   child: Column(children: [
                     FilledButton(
-                      onPressed: e.listos ? p.aceptar : null,
+                      onPressed: p.listos ? p.aceptar : null,
                       child: const Text('Continuar'),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      e.listos
+                      p.listos
                           ? 'Puedes revisar estos permisos en los Ajustes del celular.'
-                          : 'Activa la ubicación y las notificaciones para continuar.',
+                          : p.grabarLlamadas
+                              ? 'Activa todos los permisos para continuar (la batería es opcional).'
+                              : 'Activa la ubicación y las notificaciones para continuar.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13, color: Colores.textoSuave),
                     ),
@@ -165,6 +196,43 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
       nota: extra,
     );
   }
+}
+
+extension on _PermisosPantallaState {
+  Widget _microfono(EstadoPermisos e) => _Tarjeta(
+        icono: Icons.mic_none,
+        titulo: 'Micrófono',
+        descripcion: 'Para grabar el audio de tus llamadas de trabajo. Solo durante tu jornada.',
+        concedido: e.microfono ? 'Permitido' : null,
+        instruccion: 'Cuando el celular pregunte, elige «Permitir».',
+        boton: 'Activar',
+        alPresionar: _ocupado ? null : () => _hacer(widget.permisos.pedirMicrofono),
+      );
+
+  Widget _registroLlamadas(EstadoPermisos e) => _Tarjeta(
+        icono: Icons.call_outlined,
+        titulo: 'Registro de llamadas',
+        descripcion: 'Para guardar el número y si la llamada fue entrante o saliente.',
+        concedido: e.registroLlamadas ? 'Permitido' : null,
+        instruccion: 'Cuando el celular pregunte, elige «Permitir».',
+        boton: 'Activar',
+        alPresionar: _ocupado ? null : () => _hacer(widget.permisos.pedirRegistroLlamadas),
+      );
+
+  Widget _accesibilidad(EstadoPermisos e) => _Tarjeta(
+        icono: Icons.accessibility_new,
+        titulo: 'Servicio de grabación',
+        descripcion: 'Android solo deja grabar llamadas a un servicio de accesibilidad. '
+            'No lee tus mensajes ni lo que hay en tu pantalla.',
+        concedido: e.accesibilidad ? 'Activado' : null,
+        instruccion: 'En Accesibilidad, toca «Grabación de llamadas de trabajo» y actívalo.',
+        boton: 'Abrir accesibilidad',
+        alPresionar: _ocupado ? null : () => _hacer(widget.permisos.abrirAccesibilidad),
+        nota: e.accesibilidad
+            ? null
+            : 'Si dice «Ajuste restringido»: Ajustes → Aplicaciones → Jalmeco GPS → ⋮ (arriba a la derecha) → '
+                '«Permitir ajustes restringidos», y vuelve a intentarlo.',
+      );
 }
 
 class _Tarjeta extends StatelessWidget {

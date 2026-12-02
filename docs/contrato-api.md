@@ -140,6 +140,9 @@ La app avisa que va a dejar de rastrear. Solo crea alerta si hay jornada activa.
   apagada o sin micrófono) y a la persona le toca grabar → alerta **`grabacion_desactivada`**
   (advertencia), una por jornada.
 
+El login del técnico (`tecnico` en la respuesta) incluye `grabar_llamadas`: la app pide esos permisos en
+«Antes de empezar» junto con los de ubicación.
+
 ### POST /mi/grabaciones  (multipart)
 Sube una grabación de llamada. Solo se graba en jornada; el celular borra su copia **solo** si la
 huella de la respuesta coincide con la suya.

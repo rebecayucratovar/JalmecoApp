@@ -2,6 +2,8 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../grabacion/grabacion_nativa.dart';
+
 /// Ubicación en Android 10+: primero "mientras se usa la app" y luego, en Ajustes,
 /// "Permitir todo el tiempo" (Android 11+ ya no ofrece esa opción en la ventana del permiso).
 enum EstadoUbicacion { pendiente, soloEnUso, siempre, bloqueado }
@@ -13,12 +15,22 @@ class EstadoPermisos {
     required this.notificaciones,
     required this.notificacionesBloqueadas,
     required this.bateria,
+    this.microfono = false,
+    this.registroLlamadas = false,
+    this.accesibilidad = false,
   });
 
   final EstadoUbicacion ubicacion;
   final bool notificaciones;
   final bool notificacionesBloqueadas; // el usuario eligió "No volver a preguntar"
   final bool bateria; // la app está fuera del ahorro de batería (recomendado, no obligatorio)
+
+  // Grabación de llamadas (solo se piden a quien el admin se la activó)
+  final bool microfono;
+  final bool registroLlamadas;
+  final bool accesibilidad; // servicio «Grabación de llamadas de trabajo» activo
+
+  bool get grabacionLista => microfono && registroLlamadas && accesibilidad;
 
   /// Lo mínimo para trabajar: ubicación "todo el tiempo" + notificaciones.
   bool get listos => ubicacion == EstadoUbicacion.siempre && notificaciones;
@@ -32,6 +44,9 @@ abstract class FuentePermisos {
   Future<void> pedirNotificaciones();
   Future<void> pedirBateria();
   Future<void> abrirAjustes();
+  Future<void> pedirMicrofono();
+  Future<void> pedirRegistroLlamadas();
+  Future<void> abrirAccesibilidad();
   Future<String> fabricante();
 }
 
@@ -42,6 +57,12 @@ class FuentePermisosAndroid implements FuentePermisos {
     final siempre = await Permission.locationAlways.status;
     final notif = await Permission.notification.status;
     final bateria = await Permission.ignoreBatteryOptimizations.status;
+    EstadoGrabacion? grabacion;
+    try {
+      grabacion = await GrabacionNativa.estado();
+    } catch (_) {
+      // Sin módulo nativo (pruebas): como si faltaran
+    }
 
     final EstadoUbicacion ubicacion;
     if (siempre.isGranted) {
@@ -59,6 +80,9 @@ class FuentePermisosAndroid implements FuentePermisos {
       notificaciones: notif.isGranted,
       notificacionesBloqueadas: notif.isPermanentlyDenied,
       bateria: bateria.isGranted,
+      microfono: grabacion?.microfono ?? false,
+      registroLlamadas: grabacion?.registro ?? false,
+      accesibilidad: grabacion?.accesibilidad ?? false,
     );
   }
 
@@ -77,6 +101,15 @@ class FuentePermisosAndroid implements FuentePermisos {
 
   @override
   Future<void> abrirAjustes() => openAppSettings();
+
+  @override
+  Future<void> pedirMicrofono() => _pedirOAjustes(Permission.microphone);
+
+  @override
+  Future<void> pedirRegistroLlamadas() => GrabacionNativa.pedirPermiso('registro');
+
+  @override
+  Future<void> abrirAccesibilidad() => GrabacionNativa.abrirAccesibilidad();
 
   @override
   Future<String> fabricante() async {
@@ -107,12 +140,25 @@ class Permisos extends ChangeNotifier {
   bool _aceptados = false;
   bool _revisando = false;
 
+  /// A esta persona le toca grabar llamadas (lo activa el admin; llega en el login y en mi/estado).
+  /// Entonces los permisos de grabación también son obligatorios.
+  bool _grabarLlamadas = false;
+  bool get grabarLlamadas => _grabarLlamadas;
+  set grabarLlamadas(bool v) {
+    if (v == _grabarLlamadas) return;
+    _grabarLlamadas = v;
+    if (!listos) _aceptados = false; // se lo activaron: vuelve a «Antes de empezar»
+  }
+
+  /// Todo lo obligatorio concedido (ubicación, notificaciones y, si le toca, la grabación).
+  bool get listos => estado != null && estado!.listos && (!_grabarLlamadas || estado!.grabacionLista);
+
   /// Se llama si la ubicación "todo el tiempo" estaba concedida y se perdió (el técnico la
   /// quitó en Ajustes). La app lo usa para avisar al supervisor.
   VoidCallback? alPerderUbicacion;
 
   /// Mostrar la pantalla de permisos: falta alguno, o aún no tocó "Continuar".
-  bool get mostrarPantalla => estado != null && (!estado!.listos || !_aceptados);
+  bool get mostrarPantalla => estado != null && (!listos || !_aceptados);
 
   /// Celulares que, además del ajuste estándar, tienen su propio "gestor de inicio" de apps.
   bool get fabricanteAgresivo =>
@@ -130,11 +176,11 @@ class Permisos extends ChangeNotifier {
 
       if (anterior == null) {
         // Al abrir la app con todo concedido no se muestra la pantalla.
-        _aceptados = nuevo.listos;
+        _aceptados = listos;
       } else if (anterior.ubicacion == EstadoUbicacion.siempre && nuevo.ubicacion != EstadoUbicacion.siempre) {
         _aceptados = false;
         alPerderUbicacion?.call();
-      } else if (!nuevo.listos) {
+      } else if (!listos) {
         _aceptados = false;
       }
       notifyListeners();
@@ -144,7 +190,7 @@ class Permisos extends ChangeNotifier {
   }
 
   void aceptar() {
-    if (estado?.listos != true) return;
+    if (!listos) return;
     _aceptados = true;
     notifyListeners();
   }
@@ -154,6 +200,9 @@ class Permisos extends ChangeNotifier {
   Future<void> pedirNotificaciones() => _yRevisar(_fuente.pedirNotificaciones);
   Future<void> pedirBateria() => _yRevisar(_fuente.pedirBateria);
   Future<void> abrirAjustes() => _fuente.abrirAjustes();
+  Future<void> pedirMicrofono() => _yRevisar(_fuente.pedirMicrofono);
+  Future<void> pedirRegistroLlamadas() => _yRevisar(_fuente.pedirRegistroLlamadas);
+  Future<void> abrirAccesibilidad() => _fuente.abrirAccesibilidad(); // se revisa al volver de Ajustes
 
   Future<void> _yRevisar(Future<void> Function() accion) async {
     await accion();

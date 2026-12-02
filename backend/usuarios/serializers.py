@@ -36,8 +36,15 @@ class LoginAdminRespuestaSerializer(TokensSerializer):
     admin = AdministradorSerializer()
 
 
+class TecnicoLoginSerializer(TecnicoResumenSerializer):
+    """+ si graba llamadas: la app pide esos permisos en «Antes de empezar», junto con los demás."""
+
+    class Meta(TecnicoResumenSerializer.Meta):
+        fields = TecnicoResumenSerializer.Meta.fields + ['grabar_llamadas']
+
+
 class LoginTecnicoRespuestaSerializer(TokensSerializer):
-    tecnico = TecnicoResumenSerializer()
+    tecnico = TecnicoLoginSerializer()
 
 
 class RefreshRespuestaSerializer(serializers.Serializer):
