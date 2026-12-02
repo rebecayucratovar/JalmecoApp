@@ -1,9 +1,10 @@
 """API de grabaciones de llamadas (ver docs/contrato-api.md)."""
 import ipaddress
+import unicodedata
 from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -13,6 +14,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from usuarios.models import Tecnico
 from usuarios.permisos import EsAdmin, EsTecnico
 
 from . import almacen
@@ -121,6 +123,10 @@ def _rango(request):
             datetime.combine(hasta + timedelta(days=1), time.min, zona))
 
 
+def _sin_tildes(texto):
+    return ''.join(c for c in unicodedata.normalize('NFD', texto) if not unicodedata.combining(c)).lower()
+
+
 def puede_escuchar(admin):
     return bool(getattr(admin, 'puede_escuchar_grabaciones', False))
 
@@ -137,7 +143,7 @@ def _grabacion(g):
 
 
 class GrabacionesView(APIView):
-    """GET /grabaciones?desde=&hasta=&tecnico=&canal=&pagina= — lista (los datos; escuchar pide permiso)."""
+    """GET /grabaciones?desde=&hasta=&buscar=&tecnico=&canal=&pagina= — lista (los datos; escuchar pide permiso)."""
 
     permission_classes = [EsAdmin]
 
@@ -151,6 +157,18 @@ class GrabacionesView(APIView):
                 raise ValidationError({'tecnico': 'Debe ser un número.'})
         if request.query_params.get('canal'):
             q = q.filter(canal=request.query_params['canal'])
+        # Buscar por persona (nombre, usuario, código) o por el número de la llamada
+        palabras = [_sin_tildes(x) for x in request.query_params.get('buscar', '').split()[:5]]
+        if palabras:
+            # Sin tildes ni mayúsculas ("jose" encuentra a "José"); el personal son unas decenas
+            personas = [(t.id, _sin_tildes(f'{t.nombre} {t.usuario} {t.codigo or ""}'))
+                        for t in Tecnico.objects.only('id', 'nombre', 'usuario', 'codigo')]
+            for palabra in palabras:
+                filtro = Q(tecnico_id__in=[i for i, texto in personas if palabra in texto])
+                digitos = ''.join(c for c in palabra if c.isdigit())
+                if len(digitos) >= 3:
+                    filtro |= Q(numero__contains=digitos)
+                q = q.filter(filtro)
         total = q.count()
         try:
             pagina = max(1, int(request.query_params.get('pagina', 1)))

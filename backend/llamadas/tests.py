@@ -110,6 +110,10 @@ class PanelTest(BaseGrabaciones):
         self.assertEqual((datos['total'], datos['puede_escuchar']), (1, False))
         self.assertEqual(datos['grabaciones'][0]['tecnico']['nombre'], 'Kevin Apaza')
         self.assertEqual(self.client.get('/api/v1/grabaciones?canal=whatsapp', **self.auth_a).json()['total'], 0)
+        # Buscador: por nombre de la persona o por parte del número
+        for buscar, total in [('kevin', 1), ('KÉVIN', 1), ('apaza kev', 1), ('pedro', 0), ('1234567', 1), ('999', 0)]:
+            r = self.client.get(f'/api/v1/grabaciones?buscar={buscar}', **self.auth_a)
+            self.assertEqual(r.json()['total'], total, buscar)
 
     def test_escuchar_pide_permiso_y_queda_registrado(self):
         url = f'/api/v1/grabaciones/{self.g.pk}/audio'

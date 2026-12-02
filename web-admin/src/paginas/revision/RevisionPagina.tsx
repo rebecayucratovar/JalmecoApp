@@ -12,6 +12,7 @@ import {
   MapPinnedIcon,
   MapPinPlusIcon,
   RouteIcon,
+  SearchIcon,
   TriangleAlertIcon,
   Undo2Icon,
 } from 'lucide-react'
@@ -22,8 +23,9 @@ import { toast } from 'sonner'
 
 import { AvatarEstado } from '@/components/EstadoChip'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { hora, hoyLaPaz, sumarDias } from '@/lib/formato'
+import { hora, hoyLaPaz, normalizar, sumarDias } from '@/lib/formato'
 import { cn } from '@/lib/utils'
 import { DialogoLugar } from '@/paginas/lugares/DialogoLugar'
 import { duracion } from '@/paginas/tecnicos/recorrido/linea'
@@ -58,6 +60,11 @@ export default function RevisionPagina() {
   const r = consulta.data
   const ranking = r?.ranking ?? []
   const totalPendientes = ranking.reduce((s, x) => s + x.pendientes, 0)
+  const [buscar, setBuscar] = useState('')
+  // El puesto sigue siendo el de la semana aunque se filtre
+  const visibles = ranking
+    .map((fila, i) => ({ fila, puesto: i + 1 }))
+    .filter(({ fila }) => !buscar.trim() || normalizar([fila.tecnico.nombre, fila.tecnico.cargo, fila.tecnico.codigo].join(' ')).includes(normalizar(buscar.trim())))
 
   return (
     <div className="space-y-4 p-4 lg:p-6">
@@ -114,12 +121,19 @@ export default function RevisionPagina() {
               <p className="text-xs text-muted-foreground">
                 {totalPendientes ? `${totalPendientes} paradas por revisar` : 'Todo revisado'} · ordenado por tiempo sin justificar
               </p>
+              {ranking.length > 5 && (
+                <div className="relative mt-3">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar persona" aria-label="Buscar persona" className="h-9 pl-9" />
+                </div>
+              )}
             </div>
             <ol className="divide-y">
-              {ranking.map((fila, i) => (
-                <FilaPersona key={fila.tecnico.id} fila={fila} puesto={i + 1} maximo={Math.max(1, ranking[0].minutos_pendientes || ranking[0].minutos)}
+              {visibles.map(({ fila, puesto }) => (
+                <FilaPersona key={fila.tecnico.id} fila={fila} puesto={puesto} maximo={Math.max(1, ranking[0].minutos_pendientes || ranking[0].minutos)}
                   elegida={fila.tecnico.id === elegido} alElegir={() => ir({ tecnico: String(fila.tecnico.id) })} />
               ))}
+              {visibles.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground">Nadie coincide con «{buscar}».</li>}
             </ol>
           </section>
 

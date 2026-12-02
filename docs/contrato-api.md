@@ -393,8 +393,9 @@ Para la campana y el menú (el panel lo consulta cada 30 s): todas las nuevas, d
 Marca una como atendida (← la alerta) o varias: `{ "ids": [1, 2] }`; sin `ids`, todas las nuevas
 (← `{ "atendidas": 2 }`). Guarda quién y cuándo.
 
-### GET /grabaciones?desde=&hasta=&tecnico=&canal=&pagina=
-Llamadas grabadas (máx. 31 días; 50 por página, las más nuevas primero). Todos los administradores ven
+### GET /grabaciones?desde=&hasta=&buscar=&canal=&pagina=
+Llamadas grabadas (máx. 31 días; 50 por página, las más nuevas primero). `buscar`: palabras del nombre, usuario o
+código de la persona (sin importar tildes) o 3+ dígitos del número; `tecnico={id}` también filtra. Todos los administradores ven
 la lista; escuchar pide permiso.
 ```
 ← { "desde": "…", "hasta": "…", "total": 37, "pagina": 1, "por_pagina": 50, "puede_escuchar": true,

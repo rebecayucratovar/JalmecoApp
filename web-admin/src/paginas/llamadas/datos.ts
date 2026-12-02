@@ -55,7 +55,8 @@ export function duracionAudio(segundos: number): string {
 export interface Filtros {
   desde: string
   hasta: string
-  tecnico: number | null
+  /** Nombre de la persona o parte del número (lo busca el servidor). */
+  buscar: string
   canal: Canal | null
   pagina: number
 }
@@ -63,7 +64,7 @@ export interface Filtros {
 export function useGrabaciones(f: Filtros) {
   const { api } = useSesion()
   const q = new URLSearchParams({ desde: f.desde, hasta: f.hasta, pagina: String(f.pagina) })
-  if (f.tecnico != null) q.set('tecnico', String(f.tecnico))
+  if (f.buscar.trim()) q.set('buscar', f.buscar.trim())
   if (f.canal) q.set('canal', f.canal)
   return useQuery({
     queryKey: ['grabaciones', f],
