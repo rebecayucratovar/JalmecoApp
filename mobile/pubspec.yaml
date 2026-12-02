@@ -27,6 +27,8 @@ dependencies:
   local_auth: 2.3.0                # huella (verificación de identidad)
   local_auth_android: 1.0.52       # textos en español de la ventana de huella (AndroidAuthMessages)
   flutter_local_notifications: 20.1.0  # aviso "Confirma tu identidad" (alta prioridad)
+  alarma_fuerte:                   # propio: tono de alarma fuerte aunque esté en vibración
+    path: paquetes/alarma_fuerte
 
 dev_dependencies:
   flutter_test:

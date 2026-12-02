@@ -1,9 +1,12 @@
+import 'package:alarma_fuerte/alarma_fuerte.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// "Confirma tu identidad" como ALARMA: suena con el tono de alarma y SE REPITE hasta que la toque,
-/// vibra fuerte y se muestra en pantalla completa aunque el celular esté bloqueado (como una llamada).
+/// "Confirma tu identidad" como ALARMA: el tono lo pone [AlarmaFuerte] (canal de alarma, volumen al
+/// máximo, suena aunque el celular esté en vibración: en mantenimiento hay mucho ruido) y la
+/// notificación vibra fuerte y se muestra en pantalla completa aunque el celular esté bloqueado.
 /// Al tocarla se abre la app, que muestra la verificación. Se quita sola al vencer el plazo.
+/// Si la alarma fuerte no puede sonar, la notificación usa su propio tono (canal anterior).
 class AvisoVerificacion {
   static const _id = 7001;
   static final _plugin = FlutterLocalNotificationsPlugin();
@@ -21,22 +24,23 @@ class AvisoVerificacion {
     try {
       await _iniciar();
       final minutos = (segundosRestantes / 60).ceil();
+      final conTono = await AlarmaFuerte.sonar(segundos: segundosRestantes);
       await _plugin.show(
         id: _id,
         title: 'Confirma tu identidad',
         body: 'Toca para verificar con tu huella. Tienes $minutos min.',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            // Canal NUEVO (Android no deja cambiar el sonido de un canal ya creado: el anterior
-            // "verificacion" sonaba una sola vez con el tono de notificación)
-            'verificacion_alarma',
+            // Android no deja cambiar el sonido de un canal ya creado: canal sin sonido cuando suena
+            // la alarma fuerte; si no, el anterior con el tono de alarma de la notificación.
+            conTono ? 'verificacion_huella' : 'verificacion_alarma',
             'Verificación de identidad',
             channelDescription: 'Alarma para confirmar tu identidad con la huella durante la jornada.',
             importance: Importance.max,
             priority: Priority.max,
             category: AndroidNotificationCategory.alarm,
-            playSound: true,
-            sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+            playSound: !conTono,
+            sound: conTono ? null : const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
             audioAttributesUsage: AudioAttributesUsage.alarm,
             enableVibration: true,
             vibrationPattern: Int64List.fromList([0, 900, 500, 900, 500, 900]),
@@ -55,6 +59,7 @@ class AvisoVerificacion {
   }
 
   static Future<void> quitar() async {
+    await AlarmaFuerte.detener();
     try {
       await _iniciar();
       await _plugin.cancel(id: _id);

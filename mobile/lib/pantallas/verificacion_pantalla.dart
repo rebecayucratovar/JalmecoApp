@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alarma_fuerte/alarma_fuerte.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -119,6 +120,7 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
 
   @override
   void dispose() {
+    AlarmaFuerte.detener(); // salió de la verificación
     _reloj.cancel();
     super.dispose();
   }
@@ -131,6 +133,7 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
       if (!mounted || _fase != _Fase.esperando) return;
       switch (r) {
         case ResultadoHuella.ok:
+          AlarmaFuerte.detener(); // ya confirmó: deja de sonar
           await _enviar();
         case ResultadoHuella.fallo:
           setState(() => _mensaje = 'No se confirmó la huella. Toca el ícono para intentarlo de nuevo.');
