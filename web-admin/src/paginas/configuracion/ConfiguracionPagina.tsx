@@ -103,7 +103,7 @@ const CAMPOS_POR_SECCION = {
   huella: ['verificaciones_por_dia', 'verificacion_limite_min'],
   gps: ['gps_distancia_m', 'gps_intervalo_seg'],
   alertas: ['sin_conexion_min', 'bateria_baja_pct', 'parada_fuera_min', 'alertas_correos'],
-  odoo: ['odoo_sync_min', 'retencion_meses'],
+  odoo: ['odoo_sync_min', 'retencion_meses', 'grabaciones_retencion_dias'],
 } as const
 
 function clave(config: Configuracion, seccion: keyof typeof CAMPOS_POR_SECCION) {

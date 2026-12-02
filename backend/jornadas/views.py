@@ -50,6 +50,8 @@ class MiEstadoView(APIView):
             },
             # Cómo debe capturar la app (configurable en el panel)
             'rastreo': {'distancia_m': config.gps_distancia_m, 'intervalo_seg': config.gps_intervalo_seg},
+            # La app graba llamadas solo si esto es true Y hay jornada activa
+            'grabar_llamadas': tecnico.grabar_llamadas,
             'ultima_verificacion': {
                 'id': ultima_verif.pk,
                 'segundos_restantes': verificaciones.segundos_restantes(ultima_verif, ahora),

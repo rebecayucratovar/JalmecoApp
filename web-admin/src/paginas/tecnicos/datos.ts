@@ -30,6 +30,8 @@ export interface TecnicoAdmin {
   equipo_registrado_en: string | null
   odoo_employee_id: number | null
   creado_en: string
+  /** Graba sus llamadas de trabajo (solo en jornada). */
+  grabar_llamadas?: boolean
 }
 
 export interface DatosTecnico {
@@ -40,6 +42,7 @@ export interface DatosTecnico {
   celular_modelo?: string | null
   celular_numero?: string | null
   activo?: boolean
+  grabar_llamadas?: boolean
 }
 
 export function useTecnicos() {

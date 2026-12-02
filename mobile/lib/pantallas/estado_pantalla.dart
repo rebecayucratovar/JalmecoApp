@@ -5,6 +5,7 @@ import '../rastreo/servicio.dart';
 import '../servicios/datos.dart';
 import '../tema.dart';
 import '../utils/formato.dart';
+import 'grabacion_pantalla.dart';
 
 /// Estado del seguimiento: batería, GPS, conexión, sincronización, verificación y la cola de
 /// puntos por enviar (estos últimos los informa el servicio de rastreo).
@@ -78,6 +79,18 @@ class EstadoPantalla extends StatelessWidget {
                     titulo: 'Última verificación de identidad',
                     valor: _verificacion(e?.ultimaVerificacion),
                   ),
+                  if (e?.grabarLlamadas ?? false) ...[
+                    separador,
+                    InkWell(
+                      onTap: () => Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => const GrabacionPantalla())),
+                      child: _Fila(
+                        icono: Icons.mic_none,
+                        titulo: 'Grabación de llamadas',
+                        valor: _grabacion(r?.grabacion, r?.grabacionesPendientes ?? 0),
+                      ),
+                    ),
+                  ],
                   separador,
                   _FilaPendientes(pendientes: r?.pendientes),
                 ]),
@@ -102,6 +115,19 @@ class EstadoPantalla extends StatelessWidget {
         );
       },
     );
+  }
+
+  Widget _grabacion(bool? activa, int pendientes) {
+    final (texto, color) = switch (activa) {
+      true => ('Activa', Colores.exito),
+      false => ('Desactivada · tocar', Colores.error),
+      null => ('—', Colores.textoSuave),
+    };
+    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Text(texto, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+      if (pendientes > 0)
+        Text('$pendientes por enviar', style: const TextStyle(fontSize: 13, color: Colores.textoSuave)),
+    ]);
   }
 
   Widget _verificacion(UltimaVerificacion? v) {

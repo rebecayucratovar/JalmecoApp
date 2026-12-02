@@ -43,6 +43,7 @@ class EstadoJornada {
     required this.distanciaKm,
     required this.rastreo,
     this.ultimaVerificacion,
+    this.grabarLlamadas = false,
   });
 
   final bool enJornada;
@@ -55,6 +56,9 @@ class EstadoJornada {
   final double distanciaKm;
   final Rastreo rastreo;
   final UltimaVerificacion? ultimaVerificacion;
+
+  /// A esta persona le toca grabar las llamadas de trabajo (solo en jornada). Lo activa el admin.
+  final bool grabarLlamadas;
 
   FaseJornada get fase {
     if (!enJornada) return FaseJornada.fuera;
@@ -77,6 +81,7 @@ class EstadoJornada {
       distanciaKm: (resumen['distancia_km'] as num).toDouble(),
       rastreo: Rastreo.fromJson(j['rastreo'] as Map<String, dynamic>),
       ultimaVerificacion: verif == null ? null : UltimaVerificacion.fromJson(verif),
+      grabarLlamadas: j['grabar_llamadas'] == true, // falta en servidores viejos
     );
   }
 }

@@ -27,4 +27,5 @@ class MiEstadoSerializer(serializers.Serializer):
     franja_almuerzo = FranjaHorariaSerializer(allow_null=True)
     resumen_hoy = ResumenHoySerializer()
     rastreo = RastreoSerializer()
+    grabar_llamadas = serializers.BooleanField()
     ultima_verificacion = UltimaVerificacionSerializer(allow_null=True)

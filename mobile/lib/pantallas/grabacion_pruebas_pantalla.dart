@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../grabacion/grabacion_nativa.dart';
 import '../tema.dart';
 import '../utils/formato.dart';
+import '../widgets/pasos_grabacion.dart';
 
 /// PROTOTIPO · solo en modo desarrollo. Sirve para probar en cada modelo de celular:
 /// los 3 permisos, qué fuente de audio capta mejor la voz del cliente, y escuchar el resultado.
@@ -102,8 +103,8 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                 children: [
                   const _Aviso(),
                   const SizedBox(height: 16),
-                  _Caja(titulo: 'Permisos · ${e.pasosListos} de 3 listos', children: [
-                    _Paso(
+                  CajaPasos(titulo: 'Permisos · ${e.pasosListos} de 3 listos', children: [
+                    PasoPermiso(
                       numero: 1,
                       titulo: 'Registro de llamadas',
                       texto: 'Para guardar el número y si la llamada fue entrante o saliente.',
@@ -111,7 +112,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                       boton: 'Permitir',
                       alTocar: () => GrabacionNativa.pedirPermiso('registro').then((_) => _cargar()),
                     ),
-                    _Paso(
+                    PasoPermiso(
                       numero: 2,
                       titulo: 'Micrófono',
                       texto: 'Para grabar el audio de la llamada.',
@@ -119,7 +120,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                       boton: 'Permitir',
                       alTocar: () => GrabacionNativa.pedirPermiso('microfono').then((_) => _cargar()),
                     ),
-                    _Paso(
+                    PasoPermiso(
                       numero: 3,
                       titulo: 'Servicio de accesibilidad',
                       texto: 'Ajustes → Accesibilidad → «Grabación de llamadas de trabajo» → Activar.\n'
@@ -134,7 +135,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                     _Linea('Servicio conectado', e.servicioConectado ? 'Sí' : 'No', ok: e.servicioConectado),
                   ]),
                   const SizedBox(height: 16),
-                  _Caja(titulo: 'Mantener activa · ${e.fabricante}', children: [
+                  CajaPasos(titulo: 'Mantener activa · ${e.fabricante}', children: [
                     Text(
                       e.marcaAgresiva
                           ? 'En este celular el ahorro de batería cierra la app y APAGA la accesibilidad. '
@@ -143,7 +144,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                       style: const TextStyle(fontSize: 13, color: Colores.textoSuave, height: 1.4),
                     ),
                     const SizedBox(height: 12),
-                    _Paso(
+                    PasoPermiso(
                       numero: 4,
                       titulo: 'Ahorro de batería: Sin restricciones',
                       texto: 'En la pantalla que se abre, elige «Sin restricciones».',
@@ -152,7 +153,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                       alTocar: GrabacionNativa.abrirAhorroBateria,
                     ),
                     if (e.marcaAgresiva) ...[
-                      _Paso(
+                      PasoPermiso(
                         numero: 5,
                         titulo: 'Inicio automático',
                         texto: 'Busca «Jalmeco GPS (dev)» en la lista y actívalo. '
@@ -161,7 +162,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                         boton: 'Abrir inicio automático',
                         alTocar: GrabacionNativa.abrirInicioAutomatico,
                       ),
-                      const _Paso(
+                      const PasoPermiso(
                         numero: 6,
                         titulo: 'Fijar la app en recientes',
                         texto: 'Abre las apps recientes (▢ o desliza desde abajo), mantén presionada la tarjeta '
@@ -171,7 +172,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                     ],
                   ]),
                   const SizedBox(height: 16),
-                  _Caja(titulo: 'Configuración de la prueba', children: [
+                  CajaPasos(titulo: 'Configuración de la prueba', children: [
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Grabar aunque no haya jornada'),
@@ -201,7 +202,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                     ),
                   ]),
                   const SizedBox(height: 16),
-                  _Caja(
+                  CajaPasos(
                     titulo: 'Grabaciones en el celular (${_grabaciones.length})',
                     children: _grabaciones.isEmpty
                         ? [
@@ -211,7 +212,7 @@ class _GrabacionPruebasPantallaState extends State<GrabacionPruebasPantalla> wit
                         : [for (final g in _grabaciones) _FilaGrabacion(g, sonando: _sonando == g.ruta, alTocar: () => _sonar(g), alBorrar: () => GrabacionNativa.borrar(g.ruta).then((_) => _cargar()))],
                   ),
                   const SizedBox(height: 16),
-                  _Caja(titulo: 'Bitácora', children: [
+                  CajaPasos(titulo: 'Bitácora', children: [
                     if (_eventos.isEmpty) const Text('Sin eventos todavía.'),
                     for (final ev in _eventos.take(60))
                       Padding(
@@ -242,69 +243,6 @@ class _Aviso extends StatelessWidget {
           'del audio. Graba solo con el consentimiento de las personas en la llamada.',
           style: TextStyle(fontSize: 13, height: 1.4),
         ),
-      );
-}
-
-class _Caja extends StatelessWidget {
-  const _Caja({required this.titulo, required this.children});
-
-  final String titulo;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colores.superficie, borderRadius: BorderRadius.circular(18)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(titulo, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          ...children,
-        ]),
-      );
-}
-
-class _Paso extends StatelessWidget {
-  const _Paso({
-    required this.numero,
-    required this.titulo,
-    required this.texto,
-    required this.listo,
-    this.boton,
-    this.alTocar,
-    this.extra,
-  });
-
-  final int numero;
-  final String titulo;
-  final String texto;
-  final bool listo;
-  final String? boton; // sin botón = paso manual (solo instrucciones)
-  final VoidCallback? alTocar;
-  final Widget? extra;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            CircleAvatar(radius: 13, backgroundColor: Colores.fondo, child: Text('$numero', style: const TextStyle(fontSize: 13))),
-            const SizedBox(width: 10),
-            Expanded(child: Text(titulo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-            Icon(listo ? Icons.check_circle : Icons.radio_button_unchecked,
-                color: listo ? Colores.exito : Colores.textoSuave, size: 22),
-          ]),
-          const SizedBox(height: 4),
-          Text(texto, style: const TextStyle(fontSize: 13, color: Colores.textoSuave, height: 1.4)),
-          if (!listo && boton != null) ...[
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: alTocar,
-              style: FilledButton.styleFrom(backgroundColor: Colores.marino, minimumSize: const Size.fromHeight(46)),
-              child: Text(boton!),
-            ),
-            if (extra != null) extra!,
-          ],
-        ]),
       );
 }
 

@@ -5,6 +5,7 @@ from alertas.views import AlertasView, AtenderAlertaView, AtenderTodasView, Corr
 from core.inicio import DashboardView
 from core.views import ConfiguracionView
 from jornadas.views import MiEstadoView
+from llamadas.views import GrabacionAccesosView, GrabacionAudioView, GrabacionesView, MisGrabacionesView
 from lugares.views import (
     ImportarLugaresView, JustificacionView, JustificarView, LugaresView, LugarView, RevisionTecnicoView, RevisionView,
 )
@@ -31,6 +32,7 @@ urlpatterns = [
     path('mi/perfil', MiPerfilView.as_view(), name='mi-perfil'),
     path('mi/dispositivo', MiDispositivoView.as_view(), name='mi-dispositivo'),
     path('mi/seguimiento-detenido', MiSeguimientoDetenidoView.as_view(), name='mi-seguimiento-detenido'),
+    path('mi/grabaciones', MisGrabacionesView.as_view(), name='mi-grabaciones'),
     path('mi/verificacion-pendiente', MiVerificacionPendienteView.as_view(), name='mi-verificacion-pendiente'),
     path('mi/verificaciones/<int:pk>/responder', MiResponderVerificacionView.as_view(),
          name='mi-verificacion-responder'),
@@ -56,6 +58,9 @@ urlpatterns = [
     path('revision/tecnicos/<int:pk>', RevisionTecnicoView.as_view(), name='revision-tecnico'),
     path('revision/justificar', JustificarView.as_view(), name='revision-justificar'),
     path('revision/justificaciones/<int:pk>', JustificacionView.as_view(), name='revision-justificacion'),
+    path('grabaciones', GrabacionesView.as_view(), name='grabaciones'),
+    path('grabaciones/<int:pk>/audio', GrabacionAudioView.as_view(), name='grabacion-audio'),
+    path('grabaciones/<int:pk>/accesos', GrabacionAccesosView.as_view(), name='grabacion-accesos'),
     path('config', ConfiguracionView.as_view(), name='config'),
     path('odoo/estado', OdooEstadoView.as_view(), name='odoo-estado'),
     path('odoo/probar', OdooProbarView.as_view(), name='odoo-probar'),

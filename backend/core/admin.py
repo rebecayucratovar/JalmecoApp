@@ -15,7 +15,7 @@ class ConfiguracionAdmin(admin.ModelAdmin):
         ('Alertas', {'fields': ['sin_conexion_min', 'bateria_baja_pct', 'alertas_correos'],
                      'description': 'Correos separados por coma. Vacío = todos los administradores activos.'}),
         ('Odoo y retención', {'fields': ['odoo_sync_min', 'espejo_odoo_min', 'odoo_ultima_sync_ok',
-                                         'retencion_meses']}),
+                                         'retencion_meses', 'grabaciones_retencion_dias']}),
     ]
 
     def has_add_permission(self, request):

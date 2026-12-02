@@ -34,6 +34,7 @@ from alertas.servicios import revisar_bateria, revisar_sin_conexion
 from core.models import Configuracion
 from core.retencion import limpiar
 from jornadas.servicios import cerrar_olvidadas
+from llamadas.servicios import aplicar_retencion, procesar_pendientes
 from lugares.odoo import ubicar_pendientes
 from lugares.servicios import revisar_paradas_fuera
 from odoo_sync import servicios as odoo
@@ -66,6 +67,9 @@ def _tareas():
         Tarea('lugares: ubicar enlaces', 60, ubicar_pendientes),
         Tarea('parada fuera de lugar', 120, revisar_paradas_fuera),
         Tarea('retención', 24 * 3600, lambda: limpiar(Configuracion.actual().retencion_meses)),
+        Tarea('grabaciones: volumen', 60, procesar_pendientes),
+        Tarea('grabaciones: retención', 24 * 3600,
+              lambda: aplicar_retencion(Configuracion.actual().grabaciones_retencion_dias)),
     ]
 
 

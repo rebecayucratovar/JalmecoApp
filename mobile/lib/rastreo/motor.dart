@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../grabacion/grabaciones.dart';
 import '../modelos/estado_jornada.dart';
 import '../modelos/punto_gps.dart';
 import '../servicios/api.dart';
@@ -26,6 +27,8 @@ class EstadoRastreo {
     required this.pendientes,
     this.ultimaCaptura,
     this.ultimoEnvio,
+    this.grabacion,
+    this.grabacionesPendientes = 0,
   });
 
   final ModoRastreo modo;
@@ -34,6 +37,11 @@ class EstadoRastreo {
   final DateTime? ultimaCaptura;
   final DateTime? ultimoEnvio;
 
+  /// Grabación de llamadas: null = a esta persona no le toca; true = activa; false = apagada
+  /// (accesibilidad desactivada o sin micrófono).
+  final bool? grabacion;
+  final int grabacionesPendientes;
+
   Map<String, Object?> aMapa() => {
         'tipo': 'estado_rastreo',
         'modo': modo.name,
@@ -41,6 +49,8 @@ class EstadoRastreo {
         'pendientes': pendientes,
         'captura': ultimaCaptura?.millisecondsSinceEpoch,
         'envio': ultimoEnvio?.millisecondsSinceEpoch,
+        'grabacion': grabacion,
+        'grabaciones': grabacionesPendientes,
       };
 
   static EstadoRastreo? deMapa(Object? datos) {
@@ -52,6 +62,8 @@ class EstadoRastreo {
       pendientes: datos['pendientes'] as int,
       ultimaCaptura: fecha(datos['captura']),
       ultimoEnvio: fecha(datos['envio']),
+      grabacion: datos['grabacion'] as bool?,
+      grabacionesPendientes: datos['grabaciones'] as int? ?? 0,
     );
   }
 }
@@ -75,6 +87,7 @@ class Motor {
     this.alSesionCerrada,
     this.alVerificacion,
     this.alUbicacionApagada,
+    this.grabaciones,
     DateTime Function()? reloj,
   }) : _reloj = reloj ?? DateTime.now;
 
@@ -86,6 +99,10 @@ class Motor {
   /// Ubicación apagada en jornada: primero se avisa al trabajador (notificación que suena) y,
   /// si sigue apagada pasado este tiempo, recién al supervisor (puede ser un olvido al marcar).
   static const esperaAvisoGps = Duration(minutes: 5);
+
+  /// Grabación de llamadas apagada en jornada (y le toca grabar): pasado este tiempo, alerta al
+  /// supervisor (una por jornada; la deduplica el servidor).
+  static const esperaAvisoGrabacion = Duration(minutes: 3);
   static const loteMaximo = 500;
   static const lotesPorEnvio = 5;
 
@@ -103,6 +120,9 @@ class Motor {
 
   /// true: mostrar al trabajador "Activa tu ubicación"; false: quitar ese aviso.
   final void Function(bool apagada)? alUbicacionApagada;
+
+  /// Grabación de llamadas (null en las pruebas que no la usan).
+  final GestorGrabaciones? grabaciones;
   final DateTime Function() _reloj;
 
   EstadoJornada? estado;
@@ -110,8 +130,13 @@ class Motor {
   bool gpsActivado = true;
   DateTime? ultimaCaptura;
   DateTime? ultimoEnvio;
+  bool? grabacionActiva;
+  int grabacionesPendientes = 0;
 
   DateTime? _ultimaConsulta;
+  DateTime? _ultimaSubida;
+  DateTime? _grabacionApagadaDesde;
+  bool _avisoGrabacionEnviado = false;
   DateTime? _ultimoGuardado; // hora GPS del último punto guardado
   int? _verificacionAvisada; // id de la verificación cuyo aviso está en pantalla
   StreamSubscription<PuntoGps>? _suscripcion;
@@ -144,6 +169,7 @@ class Motor {
       if (ultimoEnvio == null || _reloj().difference(ultimoEnvio!) >= envioCada) {
         await enviarCola();
       }
+      await _revisarGrabacion();
       await _publicar();
     } catch (_) {
       // Un error inesperado no debe detener el seguimiento: se reintenta en el próximo tick.
@@ -278,6 +304,40 @@ class Motor {
     return enviados;
   }
 
+  /// Grabación de llamadas: renueva el permiso (solo en jornada y si le toca), vigila que el servicio
+  /// de accesibilidad siga activo y sube las grabaciones terminadas (en jornada o fuera).
+  Future<void> _revisarGrabacion() async {
+    final g = grabaciones;
+    if (g == null) return;
+    final leTocaGrabar = estado?.grabarLlamadas ?? false;
+    final enJornada = modo == ModoRastreo.activo;
+    await g.permitir(leTocaGrabar && enJornada);
+    grabacionActiva = leTocaGrabar ? await g.servicioActivo() : null;
+
+    if (leTocaGrabar && enJornada && grabacionActiva == false) {
+      _grabacionApagadaDesde ??= _reloj();
+      if (!_avisoGrabacionEnviado && _reloj().difference(_grabacionApagadaDesde!) >= esperaAvisoGrabacion) {
+        _avisoGrabacionEnviado = true;
+        try {
+          await api.post('mi/seguimiento-detenido', {'motivo': 'grabacion_apagada'});
+        } on ApiError catch (_) {
+          _avisoGrabacionEnviado = false; // sin señal: se reintenta en el próximo tick
+        }
+      }
+    } else {
+      _grabacionApagadaDesde = null;
+      _avisoGrabacionEnviado = false;
+    }
+
+    if (_ultimaSubida == null || _reloj().difference(_ultimaSubida!) >= envioCada) {
+      _ultimaSubida = _reloj();
+      // Sin esperar: una subida lenta no debe frenar el GPS (el gestor evita subidas a la vez)
+      unawaited(g.subir(api).then((_) async => grabacionesPendientes = await g.pendientes(),
+          onError: (Object _) {}));
+    }
+    grabacionesPendientes = await g.pendientes();
+  }
+
   void _gpsEncendidoOFueraDeJornada() {
     _avisoGpsEnviado = false;
     _preavisoGpsEnviado = false;
@@ -316,6 +376,8 @@ class Motor {
       pendientes: await cola.contar(),
       ultimaCaptura: ultimaCaptura,
       ultimoEnvio: ultimoEnvio,
+      grabacion: grabacionActiva,
+      grabacionesPendientes: grabacionesPendientes,
     ));
   }
 
@@ -330,6 +392,7 @@ class Motor {
 
   Future<void> detener() async {
     _detenido = true;
+    await grabaciones?.permitir(false); // al cerrar sesión deja de grabar al instante
     await _apagarGps();
   }
 }

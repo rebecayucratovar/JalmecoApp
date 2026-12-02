@@ -237,8 +237,10 @@ export function SeccionAlertas({ config }: Props) {
 const TIPOS_SYNC: Record<string, string> = { asistencia: 'Asistencia', empleados: 'Empleados', lugares: 'Clientes → lugares', espejo: 'Ubicación a Odoo' }
 
 export function SeccionOdoo({ config }: Props) {
-  const b = useBorrador(config, ['odoo_sync_min', 'retencion_meses'] as const)
+  const b = useBorrador(config, ['odoo_sync_min', 'retencion_meses', 'grabaciones_retencion_dias'] as const)
   const reduce = !Number.isNaN(b.borrador.retencion_meses) && b.borrador.retencion_meses < b.original.retencion_meses
+  const reduceAudios = !Number.isNaN(b.borrador.grabaciones_retencion_dias) &&
+    b.borrador.grabaciones_retencion_dias < b.original.grabaciones_retencion_dias
 
   return (
     <div className="grid items-start gap-5 2xl:grid-cols-2">
@@ -260,11 +262,21 @@ export function SeccionOdoo({ config }: Props) {
           <CampoNumero id="retencion_meses" etiqueta="Guardar ubicaciones y recorridos" unidad="meses" min={1} max={36}
             valor={b.borrador.retencion_meses} alCambiar={(v) => b.cambiar('retencion_meses', v)} error={b.errores.retencion_meses}
             ayuda="Lo más antiguo se borra cada día. La asistencia vive en Odoo y no se toca." />
+          <CampoNumero id="grabaciones_retencion_dias" etiqueta="Guardar audios de llamadas" unidad="días" min={7} max={730}
+            valor={b.borrador.grabaciones_retencion_dias} alCambiar={(v) => b.cambiar('grabaciones_retencion_dias', v)}
+            error={b.errores.grabaciones_retencion_dias}
+            ayuda="Después se borra el audio; quedan los datos de la llamada y quién la escuchó." />
         </div>
         {reduce && (
           <Nota tono="aviso">
             <strong className="font-medium">Atención:</strong> en la próxima limpieza diaria se borrarán las ubicaciones y
             recorridos de más de {b.borrador.retencion_meses} {b.borrador.retencion_meses === 1 ? 'mes' : 'meses'}. No se puede deshacer.
+          </Nota>
+        )}
+        {reduceAudios && (
+          <Nota tono="aviso">
+            <strong className="font-medium">Atención:</strong> en la próxima limpieza diaria se borrarán los audios de
+            llamadas de más de {b.borrador.grabaciones_retencion_dias} días. No se puede deshacer.
           </Nota>
         )}
       </Tarjeta>

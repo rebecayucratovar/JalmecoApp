@@ -21,7 +21,7 @@ Define los endpoints que conectan el **backend** (Django) con la **app móvil** 
 Login del administrador (panel web).
 ```
 → { "email": "carla@jalmeco.com.bo", "password": "••••••" }
-← { "access": "jwt…", "refresh": "jwt…", "admin": { "id": 1, "nombre": "Carla Rojas", "email": "…" } }
+← { "access": "jwt…", "refresh": "jwt…", "admin": { "id": 1, "nombre": "Carla Rojas", "email": "…", "puede_escuchar_grabaciones": false } }
 ```
 
 ### POST /auth/tecnico/login
@@ -75,6 +75,7 @@ Estado de la jornada actual (para la pantalla Inicio).
     "franja_almuerzo": null,          // sin franja fija (siempre null; se mantiene por compatibilidad)
     "resumen_hoy": { "tiempo_jornada_min": 263, "distancia_km": 37.4 },
     "rastreo": { "distancia_m": 25, "intervalo_seg": 120 },
+    "grabar_llamadas": true,       // graba llamadas solo si esto es true Y hay jornada activa
     "ultima_verificacion": { "id": 88, "segundos_restantes": null,
                              "solicitada_en": "…11:30…", "respondida_en": "…11:31…",
                              "resultado": "exito" }        // o null; pendiente | exito | no_realizada
@@ -125,7 +126,7 @@ abrir la app.
 ### POST /mi/seguimiento-detenido
 La app avisa que va a dejar de rastrear. Solo crea alerta si hay jornada activa.
 ```
-→ { "motivo": "cerro_sesion" }   // cerro_sesion | permiso_revocado | gps_apagado
+→ { "motivo": "cerro_sesion" }   // cerro_sesion | permiso_revocado | gps_apagado | grabacion_apagada
 ← { "ok": true, "alerta_creada": true }
 ```
 - En jornada: alerta **`seguimiento_detenido`** crítica. `gps_apagado`: la app lo envía recién si la
@@ -135,6 +136,21 @@ La app avisa que va a dejar de rastrear. Solo crea alerta si hay jornada activa.
 - `preaviso: true` (solo `gps_apagado`, en jornada): sin alerta; el panel muestra al técnico como
   `ubicacion_apagada` al instante. Vuelve a su estado normal con el próximo punto GPS.
 - Al cerrar sesión, llamarlo **antes** de borrar el token.
+- `grabacion_apagada`: la grabación de llamadas lleva 3 min desactivada en jornada (accesibilidad
+  apagada o sin micrófono) y a la persona le toca grabar → alerta **`grabacion_desactivada`**
+  (advertencia), una por jornada.
+
+### POST /mi/grabaciones  (multipart)
+Sube una grabación de llamada. Solo se graba en jornada; el celular borra su copia **solo** si la
+huella de la respuesta coincide con la suya.
+```
+→ archivo (.m4a), sha256, canal (telefono | whatsapp | voip), inicio, fin (ms desde 1970),
+  direccion? (entrante | saliente), numero?, duracion_llamada_s?, fuente?, equipo?, equipo_id?
+← 201 { "id": 12, "sha256": "…", "duplicada": false }   // 200 + duplicada: true si ya estaba
+```
+- El servidor recalcula el SHA-256: distinto → 400 `HUELLA_NO_COINCIDE` (no guarda nada; reintentar).
+- Sin jornada que contenga la llamada (±5 min) → 422 `FUERA_DE_JORNADA` (el celular la borra).
+- Máximo 80 MB. El worker crea una copia con el volumen normalizado (FFmpeg); el original no se toca.
 
 ### GET /mi/verificacion-pendiente
 ¿Hay una verificación de huella vigente? (la app también la recibe por notificación).
@@ -196,8 +212,9 @@ Lista (todo el personal, activos e inactivos), ficha, alta y edición.
 ← GET /tecnicos      { "tecnicos": [ TecnicoAdmin, … ] }
 ← GET /tecnicos/{id}  TecnicoAdmin
    TecnicoAdmin = TecnicoResumen + { jornada_inicio, usuario, usuario_de_odoo, activo, tiene_pin, pin_generado_en,
-                  equipo_modelo, equipo_registrado_en, odoo_employee_id, creado_en }
-→ POST / PUT { "nombre", "codigo"?, "usuario"?, "cargo"?, "celular_modelo"?, "celular_numero"?, "activo"? }
+                  equipo_modelo, equipo_registrado_en, odoo_employee_id, creado_en, grabar_llamadas }
+→ POST / PUT { "nombre", "codigo"?, "usuario"?, "cargo"?, "celular_modelo"?, "celular_numero"?, "activo"?,
+               "grabar_llamadas"? }
 ← 201 / 200 TecnicoAdmin
 ```
 - Fuera de jornada: sin ubicación (igual que en /mapa-en-vivo).
@@ -373,6 +390,28 @@ Para la campana y el menú (el panel lo consulta cada 30 s): todas las nuevas, d
 Marca una como atendida (← la alerta) o varias: `{ "ids": [1, 2] }`; sin `ids`, todas las nuevas
 (← `{ "atendidas": 2 }`). Guarda quién y cuándo.
 
+### GET /grabaciones?desde=&hasta=&tecnico=&canal=&pagina=
+Llamadas grabadas (máx. 31 días; 50 por página, las más nuevas primero). Todos los administradores ven
+la lista; escuchar pide permiso.
+```
+← { "desde": "…", "hasta": "…", "total": 37, "pagina": 1, "por_pagina": 50, "puede_escuchar": true,
+    "grabaciones": [ { "id": 12, "tecnico": { "id": 3, "nombre": "…", "cargo": "…" },
+                       "canal": "telefono", "direccion": "saliente" | null, "numero": "+59171234567" | null,
+                       "inicio": "…", "fin": "…", "duracion_s": 95, "duracion_llamada_s": 88 | null,
+                       "estado": "recibida" | "lista" | "error" | "borrada", "tamano": 812345,
+                       "equipo": "…", "fuente": "VOICE_RECOGNITION", "recibida_en": "…", "accesos": 2 }, … ] }
+```
+
+### GET /grabaciones/{id}/audio[?descargar=1&original=1]
+El audio (`audio/mp4`), con el volumen normalizado si ya está listo. Requiere
+`puede_escuchar_grabaciones` (si no → 403 `SIN_PERMISO`); cada pedido queda en `acceso_grabacion`.
+Audio borrado por la retención → 410 `BORRADA`.
+
+### GET /grabaciones/{id}/accesos
+```
+← { "accesos": [ { "accion": "escuchar" | "descargar", "por": "Ana", "en": "…", "ip": "…" }, … ] }
+```
+
 ### GET /config  ·  PUT /config
 Configuración del sistema (pantalla Configuración). `PUT` acepta solo los campos que cambian.
 ```
@@ -389,6 +428,7 @@ Configuración del sistema (pantalla Configuración). `PUT` acepta solo los camp
     "alertas_destinatarios": ["a@x.com", "b@x.com"],   // solo lectura: a quién llegan hoy
     "correo_activo": false,           // solo lectura: hay SMTP en backend/.env
     "retencion_meses": 12,            // 1–36
+    "grabaciones_retencion_dias": 90, // 7–730: audios de llamadas
     "odoo_sync_min": 2,               // 1–10 (el panel ofrece 1, 2, 5 y 10)
     "espejo_odoo_min": 8 }            // 5–60
 ```

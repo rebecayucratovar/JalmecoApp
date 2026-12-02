@@ -1,35 +1,59 @@
-# Grabación de llamadas de trabajo (rama `grabacion-llamadas`)
+# Grabación de llamadas de trabajo
 
-Estado: **prototipo validado en 1 modelo; desarrollo en pausa** hasta probar en los demás celulares de
-la flota. No pasa a producción sin la autorización legal de la empresa y el consentimiento firmado
-del personal.
+Estado: **primera versión (rama `grabaciones`)**: graba en el celular, sube con verificación de huella,
+el servidor sube el volumen y el panel las reproduce con permiso y auditoría. Los audios se guardan por
+ahora en un volumen de Docker; el paso al NAS (túnel) se hace antes de producción (ver abajo).
+No pasa a producción sin la autorización legal de la empresa y el consentimiento firmado del personal.
+
+La integración con el grabador de fábrica de Tecno queda en la rama `grabacion-llamadas` (pruebas),
+hasta tener el equipo.
 
 ## Reglas
 
 - Se graba **solo en jornada** (entrada → salida en Odoo), nunca fuera de jornada ni en el almuerzo.
+- **Por persona**: el admin lo activa en Técnicos → Editar datos → «Grabar llamadas de trabajo»
+  (cuando firmó el consentimiento). La app recién entonces pide los permisos.
 - Canales: llamadas de teléfono (red móvil) y de WhatsApp / WhatsApp Business.
 - Transparencia: aviso visible "Grabando llamada como respaldo" mientras se graba (además del punto
   verde del micrófono de Android, que no se puede ocultar).
-- El trabajador **no puede escuchar ni borrar** grabaciones. En el panel, escuchar requiere un permiso
-  aparte y cada reproducción/descarga queda registrada (auditoría).
-- Retención limitada (propuesta: 90 días) y borrado automático.
+- El trabajador **no puede escuchar ni borrar** grabaciones. En el panel todos ven la lista, pero
+  escuchar o descargar requiere el permiso `puede_escuchar_grabaciones` (se da en el /admin de
+  Django) y cada reproducción o descarga queda registrada (`acceso_grabacion`).
+- Retención: `grabaciones_retencion_dias` (90 por defecto, Configuración → Odoo y datos). Pasado ese
+  tiempo se borra el audio; quedan los datos de la llamada y la auditoría.
 
-## Cómo funciona (prototipo)
+## Cómo funciona
 
-Módulo nativo en Kotlin dentro de la misma app Flutter (`mobile/android/.../grabacion/`):
+```
+Celular (servicio de accesibilidad)                Servidor (VPS)                      Panel
+ graba .m4a + .json (SHA-256)  ──HTTPS──▶  POST /mi/grabaciones                       Llamadas
+ solo si el permiso está vigente           recalcula SHA-256 → guarda (volumen Docker)  ▶ escuchar
+ borra su copia si la huella coincide      worker: FFmpeg sube el volumen (_norm.m4a)    (permiso +
+                                           worker: retención diaria                      auditoría)
+```
 
-| Archivo | Qué hace |
-|---|---|
-| `ServicioGrabacion.kt` | Servicio de accesibilidad. Detecta la llamada por el **modo de audio** (`MODE_IN_CALL` = teléfono, `MODE_IN_COMMUNICATION` = internet; WhatsApp se reconoce por la última pantalla abierta). Graba solo si `Ajustes.puedeGrabar()` |
-| `Grabador.kt` | `MediaRecorder` AAC mono 64 kbps (~0,5 MB/min) en el almacenamiento privado de la app. Al terminar escribe un `.json` con canal, inicio/fin, duración, fuente, equipo y **SHA-256** |
-| `Ajustes.kt` | En jornada / ignorar jornada (solo pruebas) / fuente de audio |
-| `CanalGrabacion.kt` | Puente con Flutter (`jalmeco/grabacion`) |
-| `Registro.kt` | Bitácora para diagnosticar cada modelo |
+1. **Permiso para grabar** (`files/grabaciones/permiso`): el servicio de rastreo de la app lo renueva
+   cada 30 s con "vale hasta ahora + 4 min" mientras haya jornada y a la persona le toque grabar. Si la
+   app deja de renovarlo (salió de la jornada, cerró sesión, la cerraron), el permiso **vence solo**.
+2. **Latido** (`files/grabaciones/latido`): el servicio de accesibilidad escribe cada 30 s la hora y si
+   tiene micrófono. Si está viejo, la accesibilidad está apagada: la app lo muestra en Inicio y en
+   Estado y, en jornada, a los 3 min avisa al supervisor (alerta `grabacion_desactivada`, una por jornada).
+3. **Subida**: cada 1 min (en jornada o fuera) la app sube las grabaciones terminadas (espera 20 s tras
+   colgar para tener el número del registro de llamadas). El servidor recalcula la huella y guarda el
+   archivo en un temporal que luego mueve; si la huella no coincide no guarda nada. Reintentos sin
+   duplicar (misma persona + misma huella). Una llamada sin jornada que la contenga (±5 min) se rechaza
+   y el celular la borra.
+4. **Volumen**: el worker (cada 1 min) crea una copia con FFmpeg:
+   `highpass=80 → dynaudnorm (sube lo bajo, hasta ≈ +30 dB) → loudnorm a -16 LUFS`. El original no se
+   toca (su SHA-256 prueba que no se alteró). Si falla 3 veces, el panel reproduce el original.
+5. **Fuente de audio**: `VOICE_RECOGNITION` por defecto (la que grabó ambas voces en el Honor). En el
+   Tecno graba bajo; por eso el servidor sube el volumen.
 
-Flutter: `lib/grabacion/grabacion_nativa.dart` y la pantalla de pruebas
-`lib/pantallas/grabacion_pruebas_pantalla.dart`, que **solo existe en la versión de desarrollo**
-(se abre desde el login). La versión de desarrollo se instala aparte como **"Jalmeco GPS (dev)"**
-(`applicationIdSuffix = ".dev"`).
+Módulo nativo (Kotlin, `mobile/android/.../grabacion/`): `ServicioGrabacion.kt` (detecta la llamada por
+el modo de audio, graba y escribe el latido), `Grabador.kt` (AAC mono 64 kbps ≈ 0,5 MB/min + `.json`
+con SHA-256), `Ajustes.kt` (permiso con vencimiento, fuente), `CanalGrabacion.kt` (puente con Flutter).
+Dart: `lib/grabacion/grabaciones.dart` (permiso, latido, subida), `lib/pantallas/grabacion_pantalla.dart`
+(los permisos, para el trabajador) y la pantalla de pruebas, que existe solo en la versión de desarrollo.
 
 Permisos: micrófono, registro de llamadas y el servicio de accesibilidad (en APKs instalados a mano,
 Android 13+ pide antes "Permitir ajustes restringidos").
@@ -39,61 +63,59 @@ Android 13+ pide antes "Permitir ajustes restringidos").
 | Modelo | Android | Fuente | Teléfono (ambas voces) | WhatsApp (ambas voces) | Notas |
 |---|---|---|---|---|---|
 | Honor 70 (FNE-NX9) | 14 | VOICE_RECOGNITION | Sí, sin altavoz | Sí, sin altavoz | 21/11/2026 |
+| Tecno | | VOICE_RECOGNITION | Sí, bajo | Sí, bajo | El servidor sube el volumen. Grabador de fábrica: rama `grabacion-llamadas` |
 | Samsung Galaxy A15 | | | | | pendiente |
-| Tecno Spark Go 2/3 | | | | | pendiente |
 | Motorola Moto G54 | | | | | pendiente |
-| Xiaomi Redmi Note (2201116PG), MIUI 14, marcador de Google | 13 | VOICE_RECOGNITION, VOICE_COMMUNICATION, MIC | **No** (silencio durante la llamada) | **No** (silencio; MIC falla) | 22/11/2026. Mientras dura la llamada el sistema entrega silencio a la app; solo se graba lo que se habla después de colgar. MIUI además apaga la accesibilidad si no se configura inicio automático y batería sin restricciones |
-
-Cómo probar un modelo: instalar el APK de desarrollo (`flutter build apk --debug`), en
-"Pruebas de grabación" completar los 3 permisos, activar "Grabar aunque no haya jornada", hacer una
-llamada normal y una de WhatsApp de 15–20 s sin altavoz (con aviso a la otra persona) y escucharlas.
-Si no se oye al otro, probar otra fuente de audio. La bitácora se lee desde la PC con:
-`adb shell "run-as com.jalmeco.jalmeco_gps.dev cat files/grabaciones/eventos.log"`.
-
-Corregido: si al colgar entraba otra llamada (modo "timbrando"), seguía grabando; ahora corta al
-dejar de estar en llamada.
+| Xiaomi Redmi Note (2201116PG), MIUI 14 | 13 | VOICE_RECOGNITION, VOICE_COMMUNICATION, MIC | **No** (silencio) | **No** | 22/11/2026. El sistema entrega silencio durante la llamada |
 
 Pendiente detectado: la grabación de una llamada de teléfono empieza al marcar (incluye el tono de
-espera). Recortar o guardar también la duración real del registro de llamadas.
+espera). El panel muestra la duración del registro de llamadas (`duracion_llamada_s`) cuando existe.
 
-## Versión completa (por hacer)
+## Almacenamiento
 
-1. **Subida con confirmación por huella**: el celular calcula SHA-256 → sube por HTTPS → el servidor
-   recalcula y compara → guarda (archivo temporal + mover) → verifica que se puede leer → registra en
-   PostgreSQL → responde `{id, sha256}` → el celular borra su copia **solo si la huella coincide**.
-   Reintentos idempotentes (misma huella + mismo equipo = misma respuesta, sin duplicados).
-2. **Backend**: app `llamadas` (modelo `Grabacion`: técnico, equipo, canal, dirección, número, inicio,
-   duración, sha256, ubicación del archivo), endpoint `POST /mi/grabaciones`, permiso
-   "Puede escuchar grabaciones", registro de accesos, retención.
-3. **Panel**: sección "Llamadas" (diseños en Magic Patterns), reproductor y auditoría.
-4. **App**: los 3 permisos en "Antes de empezar", la app avisa al módulo cuándo hay jornada
-   (`GrabacionNativa.setEnJornada`), estado en la pestaña Estado, aviso si se desactiva la
-   accesibilidad (alerta al supervisor).
+**Hoy (pruebas)**: volumen de Docker `grabaciones`, montado en `/datos/grabaciones` del backend y del
+worker (`GRABACIONES_DIR`). No está dentro del contenedor (se perdería al reconstruirlo) ni del
+repositorio. En la PC vive en el disco de Docker; en el VPS, en su disco
+(`docker volume inspect jalmecoapp_grabaciones`). **Nunca** `docker compose down -v`: borra los volúmenes.
 
-## Almacenamiento: NAS de la empresa
+Volumen estimado: ~50 personas × 1 h de llamadas al día × ~28 MB/h (original + copia) ≈ **1,4–2,8 GB
+por día**. El disco del VPS alcanza solo para pruebas o como paso temporal.
 
-Volumen estimado: ~50 personas × 1 h de llamadas al día × ~28 MB/h ≈ **1,4 GB por día** (~30–40 GB
-por mes). El disco del VPS no alcanza; los audios van al NAS.
-
-Diseño (el NAS **no** se expone a internet):
+**Producción: NAS de la empresa por un túnel privado** (el NAS no se expone a internet):
 
 ```
-Celular ──HTTPS──▶ API (VPS) ──túnel privado (WireGuard/Tailscale)──▶ NAS
+Celular ──HTTPS──▶ API (VPS) ──túnel privado (Tailscale/WireGuard)──▶ NAS
                     │  guarda temporal, verifica SHA-256              (almacenamiento final)
                     └─ el panel escucha a través de la API (con permiso y auditoría)
 ```
 
-- Los celulares **nunca** hablan con el NAS; solo con la API (que valida usuario, jornada y huella).
-- El VPS guarda cada audio **temporalmente**; una tarea del worker lo copia al NAS, verifica la huella
-  en el NAS y recién entonces lo borra del VPS (mismo principio que en el celular).
-- El NAS se conecta al VPS por un **túnel privado** que inicia el propio NAS (salida), así que no se
-  abren puertos en el router de la oficina. El mismo túnel sirve para los respaldos diarios
-  (`NAS_DESTINO` en `deploy/backup.sh`).
-- Para escuchar una grabación antigua, la API la lee del NAS por el túnel y la entrega al panel; el
-  NAS nunca recibe conexiones de internet.
-- Si el túnel cae, los audios esperan en el VPS (se avisa si el espacio temporal pasa un límite).
+Pasos para incorporar el túnel:
 
-Datos a confirmar del NAS: marca y modelo, si admite Docker/paquetes (Tailscale o WireGuard), espacio
-libre, velocidad de subida del internet de la oficina y si tiene respaldo propio (RAID / copia externa).
+1. **Confirmar el NAS**: marca y modelo, espacio libre, si admite Tailscale (Synology, QNAP y TrueNAS
+   tienen paquete) o WireGuard, velocidad de subida del internet de la oficina y si tiene respaldo
+   propio (RAID / copia externa).
+2. **Túnel**: instalar Tailscale en el NAS y en el VPS (misma cuenta de la empresa). La conexión la
+   inicia el NAS hacia afuera: no se abren puertos en el router de la oficina. Restringir con las ACL
+   de Tailscale que solo el VPS llegue al NAS.
+3. **Carpeta**: en el NAS, una carpeta compartida `grabaciones` con un usuario solo para esto,
+   accesible únicamente por la IP del túnel (NFS o SMB).
+4. **Montarla en el VPS** (por ejemplo `/mnt/nas-grabaciones`) y agregar una tarea del worker: copia
+   cada audio al NAS, recalcula el SHA-256 allá y recién entonces lo borra del VPS (mismo principio que
+   en el celular). El registro guarda dónde está cada archivo; el panel lo lee del NAS a través de la API.
+5. **Avisos**: alerta si el túnel se cae o si el espacio temporal del VPS pasa un límite (los audios
+   esperan en el VPS hasta que vuelva el túnel).
+6. El mismo túnel sirve para los respaldos diarios de la base (`NAS_DESTINO` en `deploy/backup.sh`).
+
 Alternativa si el NAS no sirve: almacenamiento en la nube compatible con S3 (Backblaze B2, Cloudflare
 R2, Wasabi), con el mismo diseño.
+
+## Cómo probar
+
+- Panel: Técnicos → Editar datos → «Grabar llamadas de trabajo». Dar el permiso de escuchar en
+  `/admin` → Administradores → «Puede escuchar grabaciones».
+- App: instalar el APK; en Inicio aparece «Activa la grabación de llamadas» → completar los pasos.
+  Con la jornada abierta (entrada marcada en Odoo), hacer una llamada normal y una de WhatsApp de
+  15–20 s, sin altavoz y avisando a la otra persona. A los ~2 min aparecen en el panel (Llamadas).
+- La versión de desarrollo ("Jalmeco GPS (dev)") tiene además la pantalla de pruebas (desde el login),
+  con "Grabar aunque no haya jornada" y la elección de fuente de audio. La bitácora se lee con:
+  `adb shell "run-as com.jalmeco.jalmeco_gps.dev cat files/grabaciones/eventos.log"`.

@@ -69,7 +69,7 @@ Flutter NO va en Docker. Backend + DB sí (incluye las librerías de mapas GDAL/
 - **parada:** reservada (Fase 2: direcciones/zonas). Hoy las paradas se calculan al consultar el
   recorrido (`ubicaciones/recorrido.py`: ≤ 100 m durante ≥ 5 min; filtra lecturas falsas del GPS).
 - **alerta:** sin_conexion, bateria_baja, verificacion_no_realizada, cambio_equipo,
-  seguimiento_detenido, salida_no_marcada, parada_fuera. MVP: aviso al admin por correo (SMS/WhatsApp de pago → Fase 2).
+  seguimiento_detenido, salida_no_marcada, parada_fuera, grabacion_desactivada. MVP: aviso al admin por correo (SMS/WhatsApp de pago → Fase 2).
 - **verificacion:** solicitudes de huella (tecnico, jornada, solicitada_en, respondida_en,
   resultado: exito / no_realizada, punto donde confirmó).
 - **sincronizacion_odoo:** historial (solo corridas con registros o con error). La "última
@@ -83,6 +83,13 @@ Flutter NO va en Docker. Backend + DB sí (incluye las librerías de mapas GDAL/
 - Pantallas **Revisión** (ranking semanal de paradas fuera de lugar ≥ `parada_fuera_min`, o 20 min si
   la alerta está apagada; acciones Justificada / Agregar lugar / Ver recorrido) y **Lugares**.
   "En sucursal"/"En punto de trabajo" como estados en vivo siguen en Fase 2.
+- **grabacion** (app `llamadas`) + **acceso_grabacion**: llamadas de trabajo grabadas solo en jornada y
+  solo a quien tiene `tecnico.grabar_llamadas` (lo activa el admin con consentimiento firmado). El celular
+  sube el .m4a con su SHA-256 (`POST /mi/grabaciones`), el servidor la verifica y guarda en
+  `GRABACIONES_DIR` (volumen Docker `grabaciones`; luego NAS por túnel), el worker sube el volumen con
+  FFmpeg (copia `_norm.m4a`; el original no se toca) y borra audios pasados `grabaciones_retencion_dias`.
+  Escuchar en el panel (Llamadas) requiere `administrador.puede_escuchar_grabaciones` y queda registrado.
+  Detalle y pasos del túnel: `docs/grabacion-llamadas.md`.
 - Datos de prueba (solo desarrollo): `manage.py datos_demo` (personal "demo.*" y lugares "(prueba)" en
   La Paz, Cochabamba y Santa Cruz) y `datos_demo --borrar`. No corre con DEBUG=False.
 

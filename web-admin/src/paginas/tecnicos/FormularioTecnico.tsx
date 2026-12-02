@@ -26,7 +26,7 @@ interface Props {
   alGuardar?(t: TecnicoAdmin): void
 }
 
-type Campos = Required<Omit<DatosTecnico, 'activo'>> & { activo: boolean }
+type Campos = Required<Omit<DatosTecnico, 'activo' | 'grabar_llamadas'>> & { activo: boolean; grabar_llamadas: boolean }
 
 function inicial(t?: TecnicoAdmin): Campos {
   return {
@@ -37,6 +37,7 @@ function inicial(t?: TecnicoAdmin): Campos {
     celular_modelo: t?.celular_modelo ?? '',
     celular_numero: formatoCelular(t?.celular_numero ?? null),
     activo: t?.activo ?? true,
+    grabar_llamadas: t?.grabar_llamadas ?? false,
   }
 }
 
@@ -134,6 +135,18 @@ function Contenido({ tecnico, alCerrar, alGuardar }: { tecnico?: TecnicoAdmin; a
             <p className="mt-0.5 text-xs text-muted-foreground">Si lo desactivas, no puede entrar a la app (su historial se conserva).</p>
           </div>
           <Switch id="activo" checked={campos.activo} onCheckedChange={cambiar('activo')} />
+        </div>
+      )}
+
+      {tecnico && (
+        <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+          <div>
+            <Label htmlFor="grabar_llamadas" className="text-sm font-medium text-foreground">Grabar llamadas de trabajo</Label>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Solo en jornada. Actívalo cuando haya firmado el consentimiento; la app le pedirá los permisos.
+            </p>
+          </div>
+          <Switch id="grabar_llamadas" checked={campos.grabar_llamadas} onCheckedChange={cambiar('grabar_llamadas')} />
         </div>
       )}
 

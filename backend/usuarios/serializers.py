@@ -11,7 +11,7 @@ from .models import Administrador, Tecnico
 class AdministradorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Administrador
-        fields = ['id', 'nombre', 'email']
+        fields = ['id', 'nombre', 'email', 'puede_escuchar_grabaciones']
 
 
 class TecnicoResumenSerializer(serializers.ModelSerializer):
@@ -87,7 +87,7 @@ class PerfilTecnicoSerializer(serializers.ModelSerializer):
         model = Tecnico
         fields = [
             'id', 'codigo', 'usuario', 'nombre', 'cargo', 'foto_url',
-            'celular_modelo', 'celular_numero', 'equipo_modelo',
+            'celular_modelo', 'celular_numero', 'equipo_modelo', 'grabar_llamadas',
         ]
 
 
@@ -112,6 +112,7 @@ MOTIVOS_SEGUIMIENTO = {
     'cerro_sesion': 'Cerró sesión durante la jornada',
     'permiso_revocado': 'Quitó el permiso de ubicación',
     'gps_apagado': 'Apagó la ubicación (GPS) del celular',
+    'grabacion_apagada': 'La grabación de llamadas está desactivada (accesibilidad apagada o sin permisos)',
 }
 
 
@@ -158,7 +159,7 @@ class TecnicoAdminSerializer(TecnicoEnVivoSerializer):
     class Meta(TecnicoEnVivoSerializer.Meta):
         fields = TecnicoEnVivoSerializer.Meta.fields + [
             'usuario', 'usuario_de_odoo', 'activo', 'tiene_pin', 'pin_generado_en',
-            'equipo_modelo', 'equipo_registrado_en', 'odoo_employee_id', 'creado_en',
+            'equipo_modelo', 'equipo_registrado_en', 'odoo_employee_id', 'creado_en', 'grabar_llamadas',
         ]
 
 
@@ -191,7 +192,8 @@ class TecnicoEscrituraSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tecnico
-        fields = ['nombre', 'codigo', 'usuario', 'cargo', 'celular_modelo', 'celular_numero', 'activo']
+        fields = ['nombre', 'codigo', 'usuario', 'cargo', 'celular_modelo', 'celular_numero', 'activo',
+                  'grabar_llamadas']
 
     def validate_nombre(self, valor):
         valor = ' '.join(valor.split())

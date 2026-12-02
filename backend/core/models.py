@@ -10,6 +10,8 @@ class Configuracion(models.Model):
 
     id = models.AutoField(primary_key=True)
     retencion_meses = models.IntegerField(default=12)  # borrar datos más viejos
+    # Audios de llamadas: se borran pasados N días (quedan los datos de la llamada y la auditoría)
+    grabaciones_retencion_dias = models.IntegerField(default=90)
     # MÁXIMO de huellas por persona y día: a cada una le tocan al azar entre 0 y este número
     verificaciones_por_dia = models.IntegerField(default=2)
     verificacion_limite_min = models.IntegerField(default=3)  # minutos para responder
@@ -62,6 +64,8 @@ class Configuracion(models.Model):
                                    name='configuracion_bateria_baja_rango'),
             models.CheckConstraint(condition=Q(parada_fuera_min=0) | Q(parada_fuera_min__gte=10, parada_fuera_min__lte=240),
                                    name='configuracion_parada_fuera_rango'),
+            models.CheckConstraint(condition=Q(grabaciones_retencion_dias__gte=7, grabaciones_retencion_dias__lte=730),
+                                   name='configuracion_grabaciones_retencion_rango'),
         ]
 
     def __str__(self):

@@ -36,6 +36,7 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
     alertas_destinatarios = serializers.SerializerMethodField()
     correo_activo = serializers.SerializerMethodField()  # hay servidor SMTP en backend/.env
     retencion_meses = serializers.IntegerField(**_rango(1, 36))
+    grabaciones_retencion_dias = serializers.IntegerField(**_rango(7, 730))
     odoo_sync_min = serializers.IntegerField(**_rango(1, 10))
     espejo_odoo_min = serializers.IntegerField(**_rango(5, 60))
 
@@ -46,7 +47,7 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
             'verificaciones_por_dia', 'verificacion_limite_min',
             'gps_distancia_m', 'gps_intervalo_seg',
             'sin_conexion_min', 'bateria_baja_pct', 'parada_fuera_min', 'alertas_correos', 'alertas_destinatarios', 'correo_activo',
-            'retencion_meses', 'odoo_sync_min', 'espejo_odoo_min',
+            'retencion_meses', 'grabaciones_retencion_dias', 'odoo_sync_min', 'espejo_odoo_min',
         ]
 
     def get_alertas_destinatarios(self, config):

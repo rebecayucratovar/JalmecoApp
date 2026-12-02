@@ -45,6 +45,7 @@ services:
              --access-logfile - --forwarded-allow-ips='*'"
     volumes:
       - static_data:/app/staticfiles
+      - grabaciones:/datos/grabaciones  # audios de llamadas (temporal hasta el NAS)
     depends_on:
       db:
         condition: service_healthy
@@ -62,6 +63,8 @@ services:
     environment:
       DB_HOST: db
       DEBUG: "False"
+    volumes:
+      - grabaciones:/datos/grabaciones
     depends_on:
       db:
         condition: service_healthy
@@ -91,4 +94,5 @@ volumes:
   postgres_data:
   static_data:
   caddy_data:
+  grabaciones:  # audios de llamadas: NO borrar (respaldar / copiar al NAS)
   caddy_config:

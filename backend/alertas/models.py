@@ -11,6 +11,7 @@ class AlertaTipo(models.TextChoices):
     SEGUIMIENTO_DETENIDO = 'seguimiento_detenido', 'Seguimiento detenido'
     SALIDA_NO_MARCADA = 'salida_no_marcada', 'Salida no marcada'
     PARADA_FUERA = 'parada_fuera', 'Parada fuera de lugar'  # quieto donde no hay lugar autorizado
+    GRABACION_DESACTIVADA = 'grabacion_desactivada', 'Grabación desactivada'  # en jornada, y le toca grabar
 
 
 class AlertaNivel(models.TextChoices):

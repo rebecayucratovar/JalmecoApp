@@ -3,9 +3,9 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# Librerías geoespaciales que necesita GeoDjango (GDAL, GEOS, PROJ)
+# Librerías geoespaciales que necesita GeoDjango (GDAL, GEOS, PROJ) y FFmpeg (volumen de las grabaciones)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev binutils \
+    && apt-get install -y --no-install-recommends gdal-bin libgdal-dev libgeos-dev libproj-dev binutils ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

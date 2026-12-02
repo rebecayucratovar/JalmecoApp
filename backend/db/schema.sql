@@ -20,7 +20,8 @@ CREATE TABLE administrador (
     password_hash  VARCHAR(255)  NOT NULL,
     activo         BOOLEAN       NOT NULL DEFAULT TRUE,
     creado_en      TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    password_cambiado_en TIMESTAMPTZ           -- sesiones anteriores dejan de valer
+    password_cambiado_en TIMESTAMPTZ,          -- sesiones anteriores dejan de valer
+    puede_escuchar_grabaciones BOOLEAN NOT NULL DEFAULT FALSE  -- permiso aparte (se da en /admin)
 );
 
 -- ---------------------------------------------------------------------
@@ -43,6 +44,7 @@ CREATE TABLE tecnico (
     pin_hash             VARCHAR(255),                -- PIN de 6 dígitos cifrado (NULL = "Sin PIN")
     pin_generado_en      TIMESTAMPTZ,
     activo               BOOLEAN      NOT NULL DEFAULT TRUE,
+    grabar_llamadas      BOOLEAN      NOT NULL DEFAULT FALSE,  -- graba llamadas de trabajo (con consentimiento)
     -- Último estado (denormalizado, para que el mapa en vivo cargue rápido)
     estado_actual        VARCHAR(20)  NOT NULL DEFAULT 'fuera_jornada'
                          CHECK (estado_actual IN
@@ -108,7 +110,8 @@ CREATE TABLE alerta (
     tipo          VARCHAR(30)  NOT NULL
                   CHECK (tipo IN ('sin_conexion','bateria_baja','verificacion_no_realizada',
                                   'cambio_equipo','seguimiento_detenido',
-                                  'salida_no_marcada','parada_fuera')),
+                                  'salida_no_marcada','parada_fuera',
+                                  'grabacion_desactivada')),
     mensaje       TEXT,
     nivel         VARCHAR(12)  NOT NULL DEFAULT 'advertencia'
                   CHECK (nivel IN ('info','advertencia','critico')),
@@ -140,6 +143,8 @@ CREATE TABLE verificacion (
 CREATE TABLE configuracion (
     id                       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     retencion_meses          INT NOT NULL DEFAULT 12,   -- borrar datos más viejos
+    grabaciones_retencion_dias INT NOT NULL DEFAULT 90 -- audios de llamadas
+                             CHECK (grabaciones_retencion_dias BETWEEN 7 AND 730),
     verificaciones_por_dia   INT NOT NULL DEFAULT 2,    -- MÁXIMO de huellas por persona y día (al azar 0–N)
     verificacion_limite_min  INT NOT NULL DEFAULT 3,    -- minutos para responder
     odoo_sync_min            INT NOT NULL DEFAULT 2     -- cada cuánto leer asistencia (1–10 min)
@@ -208,6 +213,48 @@ CREATE TABLE parada_revisada (
     nota            VARCHAR(300) NOT NULL DEFAULT '',
     revisada_por_id INT REFERENCES administrador(id) ON DELETE SET NULL,
     revisada_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+--  grabacion — llamadas de trabajo (solo en jornada). El audio vive en GRABACIONES_DIR
+-- ---------------------------------------------------------------------
+CREATE TABLE grabacion (
+    id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tecnico_id         INT          NOT NULL REFERENCES tecnico(id) ON DELETE RESTRICT,
+    jornada_id         BIGINT       REFERENCES jornada(id) ON DELETE SET NULL,
+    canal              VARCHAR(10)  NOT NULL CHECK (canal IN ('telefono','whatsapp','voip')),
+    direccion          VARCHAR(10)  NOT NULL DEFAULT '',  -- entrante | saliente | ''
+    numero             VARCHAR(40)  NOT NULL DEFAULT '',
+    inicio             TIMESTAMPTZ  NOT NULL,
+    fin                TIMESTAMPTZ  NOT NULL,
+    duracion_s         INT          NOT NULL,
+    duracion_llamada_s INT,                               -- del registro de llamadas (teléfono)
+    tamano             BIGINT       NOT NULL,
+    sha256             CHAR(64)     NOT NULL,             -- huella del ORIGINAL (no se altera)
+    equipo_id          VARCHAR(64)  NOT NULL DEFAULT '',
+    equipo             VARCHAR(120) NOT NULL DEFAULT '',
+    fuente             VARCHAR(40)  NOT NULL DEFAULT '',  -- fuente de audio de Android
+    archivo            VARCHAR(300) NOT NULL,             -- original, relativo a GRABACIONES_DIR
+    archivo_procesado  VARCHAR(300) NOT NULL DEFAULT '',  -- con el volumen normalizado (FFmpeg)
+    estado             VARCHAR(10)  NOT NULL DEFAULT 'recibida' CHECK (estado IN ('recibida','lista','error','borrada')),
+    intentos           SMALLINT     NOT NULL DEFAULT 0,
+    error              TEXT         NOT NULL DEFAULT '',
+    recibida_en        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    procesada_en       TIMESTAMPTZ,
+    borrada_en         TIMESTAMPTZ,                       -- pasó la retención: queda el registro
+    UNIQUE (tecnico_id, sha256)                           -- reintentos del celular sin duplicar
+);
+
+-- ---------------------------------------------------------------------
+--  acceso_grabacion — auditoría: quién escuchó o descargó cada grabación
+-- ---------------------------------------------------------------------
+CREATE TABLE acceso_grabacion (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    grabacion_id     BIGINT      NOT NULL REFERENCES grabacion(id) ON DELETE CASCADE,
+    administrador_id INT         REFERENCES administrador(id) ON DELETE SET NULL,
+    accion           VARCHAR(10) NOT NULL CHECK (accion IN ('escuchar','descargar')),
+    ip               INET,
+    en               TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- =====================================================================

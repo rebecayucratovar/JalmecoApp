@@ -36,10 +36,26 @@ class ServicioGrabacion : AccessibilityService() {
     private var escucha: AudioManager.OnModeChangedListener? = null
 
     // Respaldo del aviso de cambio de modo (algunas marcas no lo envían): se revisa cada segundo
+    private var vueltas = 0
     private val sondeo = object : Runnable {
         override fun run() {
             revisarModo(audio.mode)
+            if (vueltas++ % 30 == 0) latido()
             handler.postDelayed(this, 1000)
+        }
+    }
+
+    /**
+     * Cada 30 s deja la hora y si tiene micrófono en `grabaciones/latido`. El servicio de rastreo lo
+     * lee: si el latido es viejo, la accesibilidad está apagada (o Android cerró el servicio).
+     */
+    private fun latido() {
+        try {
+            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val f = File(Grabador.carpeta(this), "latido")
+            f.parentFile?.mkdirs()
+            f.writeText(JSONObject().put("t", System.currentTimeMillis()).put("microfono", mic).toString())
+        } catch (_: Exception) {
         }
     }
 
@@ -70,6 +86,7 @@ class ServicioGrabacion : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         if (::grabador.isInitialized) terminar()
         conectado = false
+        File(Grabador.carpeta(this), "latido").delete()
         Registro.anotar(this, "Servicio de grabación detenido")
         super.onDestroy()
     }

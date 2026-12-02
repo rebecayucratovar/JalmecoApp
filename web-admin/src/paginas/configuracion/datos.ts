@@ -24,6 +24,8 @@ export interface Configuracion {
   /** Solo lectura: hay servidor de correo (SMTP) en backend/.env. */
   correo_activo: boolean
   retencion_meses: number
+  /** Días que se guardan los audios de las llamadas (7–730). */
+  grabaciones_retencion_dias: number
   odoo_sync_min: number
   espejo_odoo_min: number
 }
