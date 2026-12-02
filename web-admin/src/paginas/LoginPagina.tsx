@@ -2,6 +2,7 @@ import { EyeIcon, EyeOffIcon, Loader2Icon, TriangleAlertIcon } from 'lucide-reac
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 
+import marca from '@/assets/elevatec_negro.png'
 import logo from '@/assets/logo_circulo.png'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -51,7 +52,10 @@ export function LoginPagina() {
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <img src={logo} alt="" className="mb-4 size-20 rounded-full bg-white shadow-sm" />
-          <h1 className="text-2xl font-semibold tracking-tight">Jalmeco GPS</h1>
+          <h1>
+            <img src={marca} alt="Elevatec" className="mx-auto h-6 w-auto dark:invert" />
+            <span className="mt-2 block text-lg font-medium text-muted-foreground">Ubicaciones</span>
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">Panel de administración</p>
         </div>
 

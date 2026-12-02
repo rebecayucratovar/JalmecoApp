@@ -114,7 +114,7 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
                       p.listos
                           ? 'Puedes revisar estos permisos en los Ajustes del celular.'
                           : p.grabarLlamadas
-                              ? 'Activa todos los permisos para continuar (la batería es opcional).'
+                              ? 'Activa todos los permisos para continuar.'
                               : 'Activa la ubicación y las notificaciones para continuar.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13, color: Colores.textoSuave),

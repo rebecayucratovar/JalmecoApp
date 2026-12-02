@@ -2,6 +2,7 @@ import { LogOutIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from 'lucide
 import { useState, type ReactElement } from 'react'
 import { NavLink } from 'react-router'
 
+import marca from '@/assets/elevatec_blanco.png'
 import logo from '@/assets/logo_circulo.png'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -62,8 +63,9 @@ export function MenuLateral({ contraido, alContraer, alCerrar, alNavegar }: Prop
           <>
             <img src={logo} alt="" className="size-10 shrink-0 rounded-full bg-white" />
             <div className="min-w-0 flex-1 leading-none">
-              <span className="block truncate text-xl font-extrabold tracking-[0.08em] text-white">JALMECO</span>
-              <span className="mt-1 block text-xs text-white">GPS</span>
+              {/* Igual que los otros paneles de la empresa: marca ELEVATEC + nombre del sistema */}
+              <img src={marca} alt="Elevatec" className="block h-[15px] w-auto max-w-full" />
+              <span className="mt-1.5 block text-xs font-medium text-white">Ubicaciones</span>
             </div>
             {alContraer && (
               <button type="button" onClick={alContraer} className={cn(BOTON_ICONO, 'size-10')}

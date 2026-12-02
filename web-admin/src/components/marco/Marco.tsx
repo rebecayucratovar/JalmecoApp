@@ -49,7 +49,7 @@ export function Marco() {
     })
   }
 
-  const titulo = seccionDe(ubicacion.pathname)?.titulo ?? 'Jalmeco GPS'
+  const titulo = seccionDe(ubicacion.pathname)?.titulo ?? 'Elevatec · Ubicaciones'
 
   return (
     <div className="relative flex h-dvh overflow-hidden bg-background">
