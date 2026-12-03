@@ -60,13 +60,52 @@ def limpiar(puntos):
             prev = salida[-1]
             d = distancia_m(prev, p)
             sig = sin_dup[i + 1] if i + 1 < len(sin_dup) else None
-            if (sig is not None and d > PICO_M and distancia_m(p, sig) > PICO_M
+            # (con velocidad de GPS es un viaje real que da la vuelta: no es un pico)
+            if (sig is not None and (p.velocidad or 0) < QUIETO_KMH and d > PICO_M and distancia_m(p, sig) > PICO_M
                     and distancia_m(prev, sig) < PICO_M and sig.hora - prev.hora <= MAX_HUECO):
                 continue
             seg = (p.hora - prev.hora).total_seconds()
             if seg > 0 and d / seg * 3.6 > MAX_VELOCIDAD_KMH:
                 continue
         salida.append(p)
+    return _sin_excursiones(salida)
+
+
+# "Excursiones" falsas: quieto bajo techo, el GPS se va 100–200 m varias lecturas seguidas y vuelve
+# (dibujaba una estrella y partía la parada en dos). Si se aleja y regresa al mismo lugar en poco
+# tiempo y el GPS decía que no se movía (velocidad casi 0 o sin dato), esas lecturas son falsas.
+# Un viaje real (caminando o en auto) trae velocidad, así que no se toca.
+EXCURSION_M = 60
+RETORNO_M = 40
+EXCURSION_MAX_PUNTOS = 6
+EXCURSION_MAX_TIEMPO = timedelta(minutes=15)
+QUIETO_KMH = 2.5
+
+
+def _quieto(p):
+    return (p.velocidad or 0) < QUIETO_KMH
+
+
+def _sin_excursiones(puntos):
+    salida = []
+    i = 0
+    while i < len(puntos):
+        p = puntos[i]
+        base = salida[-1] if salida else None
+        if base is not None and _quieto(base) and _quieto(p) and distancia_m(base, p) > EXCURSION_M:
+            vuelve = None
+            for k in range(i + 1, min(i + 1 + EXCURSION_MAX_PUNTOS, len(puntos))):
+                q = puntos[k]
+                if q.hora - base.hora > EXCURSION_MAX_TIEMPO or not _quieto(puntos[k - 1]):
+                    break
+                if distancia_m(base, q) <= RETORNO_M:
+                    vuelve = k
+                    break
+            if vuelve is not None:
+                i = vuelve  # se descartan las lecturas de la excursión; sigue desde la que volvió
+                continue
+        salida.append(p)
+        i += 1
     return salida
 
 

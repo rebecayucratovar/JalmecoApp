@@ -132,3 +132,26 @@ class RecorridoEndpointTest(TestCase):
         ]})
         self.assertEqual(self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=2026-12', **self.auth).json()['dias'], [])
         self.assertEqual(self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=nov', **self.auth).status_code, 400)
+
+
+class ExcursionesFalsasTest(TestCase):
+    """Quieto bajo techo, el GPS salta 100–200 m varias lecturas y vuelve: no es un recorrido."""
+
+    def punto(self, lat, lng, m, vel=None):
+        return Punto(lat=lat, lng=lng, hora=lp(9, m), velocidad=vel)
+
+    def test_estrella_bajo_techo_se_descarta(self):
+        base = (-16.5000, -68.1300)
+        lejos = [(-16.5015, -68.1310), (-16.5012, -68.1290), (-16.5018, -68.1305)]  # ~150–200 m
+        pts = [self.punto(*base, 0, 0), *[self.punto(*x, 2 + j, 0) for j, x in enumerate(lejos)],
+               self.punto(-16.50005, -68.13002, 6, 0), self.punto(*base, 8, 0)]
+        limpios = limpiar(pts)
+        self.assertEqual(len(limpios), 3)
+        self.assertTrue(all(distancia_m(limpios[0], p) < 40 for p in limpios))
+
+    def test_un_viaje_real_de_ida_y_vuelta_se_conserva(self):
+        base = (-16.5000, -68.1300)
+        ida = [(-16.5015, -68.1310), (-16.5030, -68.1320)]
+        pts = [self.punto(*base, 0, 0), *[self.punto(*x, 2 + j, 5.0) for j, x in enumerate(ida)],
+               self.punto(-16.5015, -68.1310, 6, 4.5), self.punto(*base, 8, 0)]
+        self.assertEqual(len(limpiar(pts)), 5)

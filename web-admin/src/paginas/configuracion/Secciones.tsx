@@ -370,9 +370,10 @@ function EstadoOdoo() {
                     {h.resultado === 'ok'
                       ? <CheckCircle2Icon className="size-4 text-exito" aria-label="Correcta" />
                       : <TriangleAlertIcon className="size-4 text-destructive" aria-label="Con error" />}
-                    <span className="w-28 text-muted-foreground tabular-nums">{fechaCorta(h.fecha, ahora)}</span>
+                    <span className="text-muted-foreground tabular-nums sm:w-28">{fechaCorta(h.fecha, ahora)}</span>
                     <span className="font-medium">{TIPOS_SYNC[h.tipo] ?? h.tipo}</span>
-                    <span className="min-w-0 flex-1 text-muted-foreground">
+                    {/* En celular el detalle va en su propia línea y los textos largos (URLs) se cortan */}
+                    <span className="min-w-0 basis-full pl-7 text-muted-foreground [overflow-wrap:anywhere] sm:flex-1 sm:basis-auto sm:pl-0">
                       {h.resultado === 'ok' ? `${h.registros} ${h.registros === 1 ? 'registro' : 'registros'}` : h.mensaje}
                     </span>
                   </li>
