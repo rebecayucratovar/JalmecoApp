@@ -26,7 +26,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 
 from alertas.correo import enviar_pendientes
@@ -43,6 +44,8 @@ from verificaciones import servicios as verificaciones
 log = logging.getLogger('worker')
 
 PASO_SEG = 15  # cada cuánto revisa qué tareas tocan
+SOLO_LOCAL = {'verificaciones vencidas', 'sorteo de huellas', 'sin conexión', 'batería baja', 'salida no marcada',
+              'parada fuera de lugar', 'grabaciones: volumen'}
 
 
 @dataclass
@@ -78,8 +81,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--una-vez', action='store_true', help='Correr cada tarea una vez y salir')
+        parser.add_argument('--solo-local', action='store_true',
+                            help='Solo desarrollo: sin Odoo, sin correos ni Google (para probar con el celular)')
 
-    def handle(self, *args, una_vez=False, **options):
+    def handle(self, *args, una_vez=False, solo_local=False, **options):
         logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s',
                             datefmt='%Y-%m-%d %H:%M:%S')
         self._seguir = True
@@ -87,6 +92,11 @@ class Command(BaseCommand):
         signal.signal(signal.SIGINT, self._parar)  # Ctrl+C
 
         tareas = _tareas()
+        if solo_local:
+            if not settings.DEBUG:
+                raise CommandError('--solo-local es solo para desarrollo (DEBUG=True).')
+            # Nada que salga de esta PC: Odoo lo consulta el worker del servidor, y los correos irían a personas reales
+            tareas = [t for t in tareas if t.nombre in SOLO_LOCAL]
         log.info('Worker iniciado (%d tareas).', len(tareas))
         while self._seguir:
             ahora = time.monotonic()
