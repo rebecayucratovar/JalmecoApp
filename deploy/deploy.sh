@@ -26,6 +26,11 @@ if [ "$lista" -ne 1 ]; then
   exit 1
 fi
 
+# El Caddyfile se monta como archivo: si cambió (p. ej. el límite de subida de las grabaciones),
+# Caddy no lo relee solo al recrear los demás servicios
+"${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
+  || echo "!! No se pudo recargar Caddy; revisa: ${COMPOSE[*]} logs caddy --tail 30" >&2
+
 "${COMPOSE[@]}" ps
 docker image prune -f >/dev/null   # borrar imágenes viejas (que no se llene el disco)
 echo "==> Listo: $(git log -1 --format='%h %s')"

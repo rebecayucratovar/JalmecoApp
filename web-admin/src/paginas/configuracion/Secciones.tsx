@@ -12,20 +12,19 @@ import { Campo, CampoHora, CampoNumero, Nota, Tarjeta } from './Formulario'
 
 type Props = { config: Configuracion }
 
-// ---------- Horario y almuerzo ----------
+// ---------- Horario ----------
 
 export function SeccionHorario({ config }: Props) {
-  const b = useBorrador(config, ['horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo'] as const)
+  const b = useBorrador(config, ['horario_inicio', 'horario_fin', 'cierre_auto_horas'] as const)
   const { horario_inicio: inicio, horario_fin: fin } = b.borrador
-  const almuerzo = b.borrador.almuerzo ?? { inicio: '12:00', fin: '13:00' }
 
   return (
     <Tarjeta
-      titulo="Horario y almuerzo"
-      descripcion="Horario laboral esperado y la pausa del almuerzo, en hora de La Paz."
+      titulo="Horario"
+      descripcion="Horario laboral esperado, en hora de La Paz."
       borrador={b}
     >
-      <BarraHorario inicio={inicio} fin={fin} almuerzo={almuerzo} />
+      <BarraHorario inicio={inicio} fin={fin} />
 
       <div className="grid gap-5 xl:grid-cols-2 xl:gap-8">
       <div className="space-y-5">
@@ -43,16 +42,11 @@ export function SeccionHorario({ config }: Props) {
         ayuda={`Horas después del fin del horario (${fin} + ${Number.isNaN(b.borrador.cierre_auto_horas) ? '…' : b.borrador.cierre_auto_horas} h). Dales margen a las horas extra; si luego marca la salida en Odoo, vale esa hora.`} />
       </div>
       <div className="space-y-5">
-
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 text-sm font-medium">Almuerzo</legend>
-        <CampoHora id="almuerzo_inicio" etiqueta="Desde" valor={almuerzo.inicio} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, inicio: v })} />
-        <CampoHora id="almuerzo_fin" etiqueta="Hasta" valor={almuerzo.fin} alCambiar={(v) => b.cambiar('almuerzo', { ...almuerzo, fin: v })} />
-        {b.errores.almuerzo && <p className="text-xs text-destructive sm:col-span-2" role="alert">{b.errores.almuerzo}</p>}
-      </fieldset>
       <Nota>
-        Por privacidad, durante el almuerzo la app <strong className="font-medium text-foreground">no registra la ubicación</strong> y
-        el servidor rechaza cualquier punto en esa franja. Tampoco se piden huellas ni cuenta para “Sin conexión”.
+        <strong className="font-medium text-foreground">Almuerzo:</strong> se registra la ubicación mientras la asistencia está
+        abierta en Odoo. Al marcar la salida al almuerzo se deja de registrar hasta la nueva entrada, a la hora que sea
+        (p. ej. 14:00–15:00). Quien tiene <strong className="font-medium text-foreground">horario continuo</strong> y no marca
+        el almuerzo sigue registrándose.
       </Nota>
       </div>
       </div>
@@ -65,24 +59,18 @@ const minutos = (hhmm: string) => {
   return h * 60 + m
 }
 
-/** Dibujo del día (06:00–22:00): horario laboral con el almuerzo marcado. */
-function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; almuerzo: { inicio: string; fin: string } }) {
+/** Dibujo del día (06:00–22:00) con el horario laboral. */
+function BarraHorario({ inicio, fin }: { inicio: string; fin: string }) {
   const desde = 6 * 60
   const hasta = 22 * 60
   const pct = (hhmm: string) => `${Math.min(100, Math.max(0, ((minutos(hhmm) - desde) / (hasta - desde)) * 100))}%`
   const ancho = (a: string, b: string) => `calc(${pct(b)} - ${pct(a)})`
   const valido = /^\d\d:\d\d/.test(inicio) && /^\d\d:\d\d/.test(fin) && minutos(inicio) < minutos(fin)
-  const conAlmuerzo = valido && /^\d\d:\d\d/.test(almuerzo.inicio) && /^\d\d:\d\d/.test(almuerzo.fin) && minutos(almuerzo.inicio) < minutos(almuerzo.fin)
-
-  const rayado = 'bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_5px,var(--color-card)_5px_10px)]'
 
   return (
     <div>
       <div className="relative h-7 overflow-hidden rounded-lg bg-muted" aria-hidden>
         {valido && <div className="absolute inset-y-0 bg-primary/80" style={{ left: pct(inicio), width: ancho(inicio, fin) }} />}
-        {conAlmuerzo && (
-          <div className={cn('absolute inset-y-0 ring-1 ring-border', rayado)} style={{ left: pct(almuerzo.inicio), width: ancho(almuerzo.inicio, almuerzo.fin) }} />
-        )}
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-muted-foreground tabular-nums" aria-hidden>
         {['06:00', '10:00', '14:00', '18:00', '22:00'].map((h) => <span key={h}>{h}</span>)}
@@ -90,10 +78,6 @@ function BarraHorario({ inicio, fin, almuerzo }: { inicio: string; fin: string; 
       <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
         <li className="flex items-center gap-1.5">
           <span className="size-3 rounded-sm bg-primary/80" aria-hidden /> Horario laboral{valido && ` ${inicio}–${fin}`}
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className={cn('size-3 rounded-sm ring-1 ring-border', rayado)} aria-hidden /> Almuerzo, sin rastreo
-          {conAlmuerzo && ` ${almuerzo.inicio}–${almuerzo.fin}`}
         </li>
       </ul>
     </div>
@@ -112,12 +96,12 @@ export function SeccionHuella({ config }: Props) {
     >
       <div className="grid items-start gap-5 xl:grid-cols-2 xl:gap-8">
       <div className="grid gap-5 sm:grid-cols-2">
-        <Campo id="verificaciones_por_dia" etiqueta="Verificaciones por día" error={b.errores.verificaciones_por_dia}
-          ayuda="Por persona y por jornada. Siempre al menos 1.">
+        <Campo id="verificaciones_por_dia" etiqueta="Máximo de verificaciones por día" error={b.errores.verificaciones_por_dia}
+          ayuda={`A cada persona le tocan al azar entre 0 y ${b.borrador.verificaciones_por_dia} cada día: nadie sabe cuántas tendrá.`}>
           <Select value={String(b.borrador.verificaciones_por_dia)} onValueChange={(v) => b.cambiar('verificaciones_por_dia', Number(v))}>
             <SelectTrigger id="verificaciones_por_dia" className="h-10 w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{n === 1 ? '1 vez al día' : `${n} veces al día`}</SelectItem>)}
+              {[1, 2, 3, 4].map((n) => <SelectItem key={n} value={String(n)}>{n === 1 ? 'Hasta 1 al día' : `Hasta ${n} al día`}</SelectItem>)}
             </SelectContent>
           </Select>
         </Campo>
@@ -127,8 +111,8 @@ export function SeccionHuella({ config }: Props) {
           ayuda="Si no confirma en ese tiempo, se crea la alerta “Verificación no realizada”." />
       </div>
       <Nota>
-        Los momentos se sortean dentro del horario laboral, separados al menos 60 minutos. Nunca durante el almuerzo
-        ni en los primeros 10 minutos después de marcar la entrada.
+        La cantidad de cada persona se sortea cada día (a unos 0, a otros 1 o 2). Los momentos se sortean dentro del
+        horario laboral, separados al menos 60 minutos, nunca en los primeros 10 minutos después de marcar la entrada.
       </Nota>
       </div>
     </Tarjeta>
@@ -167,7 +151,7 @@ export function SeccionGps({ config }: Props) {
 // ---------- Alertas ----------
 
 export function SeccionAlertas({ config }: Props) {
-  const b = useBorrador(config, ['sin_conexion_min', 'bateria_baja_pct', 'alertas_correos'] as const)
+  const b = useBorrador(config, ['sin_conexion_min', 'bateria_baja_pct', 'parada_fuera_min', 'alertas_correos'] as const)
   const escritos = listaCorreos(b.borrador.alertas_correos)
   const destinatarios = b.sucio ? (escritos.length ? escritos : null) : config.alertas_destinatarios
   const prueba = useCorreoPrueba()
@@ -179,10 +163,13 @@ export function SeccionAlertas({ config }: Props) {
       <div className="grid gap-5 sm:grid-cols-2">
         <CampoNumero id="sin_conexion_min" etiqueta="“Sin conexión” después de" unidad="min" min={3} max={120}
           valor={b.borrador.sin_conexion_min} alCambiar={(v) => b.cambiar('sin_conexion_min', v)} error={b.errores.sin_conexion_min}
-          ayuda="Sin datos del celular en jornada. El almuerzo no cuenta." />
+          ayuda="Sin datos del celular en jornada. El almuerzo marcado en Odoo no cuenta." />
         <CampoNumero id="bateria_baja_pct" etiqueta="“Batería baja” por debajo de" unidad="%" min={5} max={50}
           valor={b.borrador.bateria_baja_pct} alCambiar={(v) => b.cambiar('bateria_baja_pct', v)} error={b.errores.bateria_baja_pct}
           ayuda="Una vez por jornada." />
+        <CampoNumero id="parada_fuera_min" etiqueta="“Parada fuera de lugar” después de" unidad="min" min={0} max={240}
+          valor={b.borrador.parada_fuera_min} alCambiar={(v) => b.cambiar('parada_fuera_min', v)} error={b.errores.parada_fuera_min}
+          ayuda="Quieto donde no hay un lugar autorizado. 0 = sin alerta (la Revisión usa 20 min)." />
       </div>
       <Nota>
         30 minutos es lo recomendado para “Sin conexión”: dentro del ducto del ascensor el celular puede quedarse sin señal
@@ -247,11 +234,13 @@ export function SeccionAlertas({ config }: Props) {
 
 // ---------- Odoo y datos ----------
 
-const TIPOS_SYNC: Record<string, string> = { asistencia: 'Asistencia', empleados: 'Empleados', espejo: 'Ubicación a Odoo' }
+const TIPOS_SYNC: Record<string, string> = { asistencia: 'Asistencia', empleados: 'Empleados', lugares: 'Clientes → lugares', espejo: 'Ubicación a Odoo' }
 
 export function SeccionOdoo({ config }: Props) {
-  const b = useBorrador(config, ['odoo_sync_min', 'retencion_meses'] as const)
+  const b = useBorrador(config, ['odoo_sync_min', 'retencion_meses', 'grabaciones_retencion_dias'] as const)
   const reduce = !Number.isNaN(b.borrador.retencion_meses) && b.borrador.retencion_meses < b.original.retencion_meses
+  const reduceAudios = !Number.isNaN(b.borrador.grabaciones_retencion_dias) &&
+    b.borrador.grabaciones_retencion_dias < b.original.grabaciones_retencion_dias
 
   return (
     <div className="grid items-start gap-5 2xl:grid-cols-2">
@@ -273,11 +262,21 @@ export function SeccionOdoo({ config }: Props) {
           <CampoNumero id="retencion_meses" etiqueta="Guardar ubicaciones y recorridos" unidad="meses" min={1} max={36}
             valor={b.borrador.retencion_meses} alCambiar={(v) => b.cambiar('retencion_meses', v)} error={b.errores.retencion_meses}
             ayuda="Lo más antiguo se borra cada día. La asistencia vive en Odoo y no se toca." />
+          <CampoNumero id="grabaciones_retencion_dias" etiqueta="Guardar audios de llamadas" unidad="días" min={7} max={730}
+            valor={b.borrador.grabaciones_retencion_dias} alCambiar={(v) => b.cambiar('grabaciones_retencion_dias', v)}
+            error={b.errores.grabaciones_retencion_dias}
+            ayuda="Después se borra el audio; quedan los datos de la llamada y quién la escuchó." />
         </div>
         {reduce && (
           <Nota tono="aviso">
             <strong className="font-medium">Atención:</strong> en la próxima limpieza diaria se borrarán las ubicaciones y
             recorridos de más de {b.borrador.retencion_meses} {b.borrador.retencion_meses === 1 ? 'mes' : 'meses'}. No se puede deshacer.
+          </Nota>
+        )}
+        {reduceAudios && (
+          <Nota tono="aviso">
+            <strong className="font-medium">Atención:</strong> en la próxima limpieza diaria se borrarán los audios de
+            llamadas de más de {b.borrador.grabaciones_retencion_dias} días. No se puede deshacer.
           </Nota>
         )}
       </Tarjeta>
@@ -371,9 +370,10 @@ function EstadoOdoo() {
                     {h.resultado === 'ok'
                       ? <CheckCircle2Icon className="size-4 text-exito" aria-label="Correcta" />
                       : <TriangleAlertIcon className="size-4 text-destructive" aria-label="Con error" />}
-                    <span className="w-28 text-muted-foreground tabular-nums">{fechaCorta(h.fecha, ahora)}</span>
+                    <span className="text-muted-foreground tabular-nums sm:w-28">{fechaCorta(h.fecha, ahora)}</span>
                     <span className="font-medium">{TIPOS_SYNC[h.tipo] ?? h.tipo}</span>
-                    <span className="min-w-0 flex-1 text-muted-foreground">
+                    {/* En celular el detalle va en su propia línea y los textos largos (URLs) se cortan */}
+                    <span className="min-w-0 basis-full pl-7 text-muted-foreground [overflow-wrap:anywhere] sm:flex-1 sm:basis-auto sm:pl-0">
                       {h.resultado === 'ok' ? `${h.registros} ${h.registros === 1 ? 'registro' : 'registros'}` : h.mensaje}
                     </span>
                   </li>

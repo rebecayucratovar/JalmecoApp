@@ -64,6 +64,8 @@ INSTALLED_APPS = [
     'verificaciones',
     'core',
     'odoo_sync',
+    'lugares',
+    'llamadas',
 ]
 
 MIDDLEWARE = [
@@ -189,6 +191,9 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Odoo (integración por XML-RPC). Ver odoo_sync/cliente.py y `python manage.py probar_odoo`.
+# Grabaciones de llamadas: un volumen de Docker (ver docker-compose); luego se copian al NAS
+GRABACIONES_DIR = os.getenv('GRABACIONES_DIR', '/datos/grabaciones')
+
 ODOO_URL = os.getenv('ODOO_URL', '')  # p. ej. https://jalmeco.odoo.com
 ODOO_DB = os.getenv('ODOO_DB', '')
 ODOO_USUARIO = os.getenv('ODOO_USUARIO', '')  # login (email) del usuario de integración

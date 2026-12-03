@@ -4,7 +4,9 @@ import '../servicios/permisos.dart';
 import '../tema.dart';
 import '../widgets/marca.dart';
 
-/// "Antes de empezar": ubicación (2 pasos), notificaciones y batería.
+/// "Antes de empezar": ubicación (2 pasos), notificaciones y batería; y, a quien el admin le activó
+/// la grabación de llamadas, también micrófono, registro de llamadas y el servicio de accesibilidad
+/// (con textos que no mencionan la grabación: pedido de gerencia; el trabajador firmó el consentimiento).
 class PermisosPantalla extends StatefulWidget {
   const PermisosPantalla({super.key, required this.permisos});
 
@@ -67,6 +69,14 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
                             _notificaciones(e),
                             const Divider(height: 1, color: Colores.borde),
                             _bateria(e, p),
+                            if (p.grabarLlamadas) ...[
+                              const Divider(height: 1, color: Colores.borde),
+                              _microfono(e),
+                              const Divider(height: 1, color: Colores.borde),
+                              _registroLlamadas(e),
+                              const Divider(height: 1, color: Colores.borde),
+                              _accesibilidad(e),
+                            ],
                           ]),
                         ),
                       ],
@@ -77,14 +87,16 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                   child: Column(children: [
                     FilledButton(
-                      onPressed: e.listos ? p.aceptar : null,
+                      onPressed: p.listos ? p.aceptar : null,
                       child: const Text('Continuar'),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      e.listos
+                      p.listos
                           ? 'Puedes revisar estos permisos en los Ajustes del celular.'
-                          : 'Activa la ubicación y las notificaciones para continuar.',
+                          : p.grabarLlamadas
+                              ? 'Activa todos los permisos para continuar.'
+                              : 'Activa la ubicación y las notificaciones para continuar.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13, color: Colores.textoSuave),
                     ),
@@ -165,6 +177,42 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
       nota: extra,
     );
   }
+}
+
+extension on _PermisosPantallaState {
+  Widget _microfono(EstadoPermisos e) => _Tarjeta(
+        icono: Icons.mic_none,
+        titulo: 'Micrófono',
+        descripcion: 'Lo usa la app durante tu jornada.',
+        concedido: e.microfono ? 'Permitido' : null,
+        instruccion: 'Cuando el celular pregunte, elige «Permitir».',
+        boton: 'Activar',
+        alPresionar: _ocupado ? null : () => _hacer(widget.permisos.pedirMicrofono),
+      );
+
+  Widget _registroLlamadas(EstadoPermisos e) => _Tarjeta(
+        icono: Icons.call_outlined,
+        titulo: 'Registro de llamadas',
+        descripcion: 'Lo usa la app durante tu jornada.',
+        concedido: e.registroLlamadas ? 'Permitido' : null,
+        instruccion: 'Cuando el celular pregunte, elige «Permitir».',
+        boton: 'Activar',
+        alPresionar: _ocupado ? null : () => _hacer(widget.permisos.pedirRegistroLlamadas),
+      );
+
+  Widget _accesibilidad(EstadoPermisos e) => _Tarjeta(
+        icono: Icons.accessibility_new,
+        titulo: 'Servicio de la app',
+        descripcion: 'Mantiene la app funcionando durante tu jornada. No lee tus mensajes ni lo que hay en tu pantalla.',
+        concedido: e.accesibilidad ? 'Activado' : null,
+        instruccion: 'En Accesibilidad, toca «Jalmeco GPS» y actívalo.',
+        boton: 'Abrir accesibilidad',
+        alPresionar: _ocupado ? null : () => _hacer(widget.permisos.abrirAccesibilidad),
+        nota: e.accesibilidad
+            ? null
+            : 'Si dice «Ajuste restringido»: Ajustes → Aplicaciones → Jalmeco GPS → ⋮ (arriba a la derecha) → '
+                '«Permitir ajustes restringidos», y vuelve a intentarlo.',
+      );
 }
 
 class _Tarjeta extends StatelessWidget {

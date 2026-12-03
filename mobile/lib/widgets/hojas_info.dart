@@ -66,7 +66,8 @@ Future<void> mostrarComoSeUsaUbicacion(BuildContext context, Politicas? p) {
   final intervalo = p?.rastreo.intervaloTexto ?? 'cada 2 minutos';
   final almuerzo = (p?.almuerzoInicio != null && p?.almuerzoFin != null)
       ? 'Durante el almuerzo (${p!.almuerzoInicio}–${p.almuerzoFin}) no se registra tu ubicación'
-      : 'Durante el almuerzo no se registra tu ubicación';
+      : 'Cuando marcas en Odoo tu salida al almuerzo no se registra tu ubicación hasta tu regreso '
+          '(si tienes horario continuo y no lo marcas, se sigue registrando)';
   final meses = p?.retencionMeses ?? 12;
 
   return _mostrarHoja(
@@ -78,8 +79,7 @@ Future<void> mostrarComoSeUsaUbicacion(BuildContext context, Politicas? p) {
       (
         'Qué se registra',
         'Tu ubicación cuando te desplazas (aprox. cada $distancia m) o $intervalo si estás quieto, '
-            'la distancia recorrida y el nivel de batería del celular. Nada más: no accedemos a tus '
-            'fotos, mensajes ni llamadas.'
+            'la distancia recorrida y el nivel de batería del celular. No accedemos a tus fotos ni mensajes.'
       ),
       (
         'Cuándo se registra',

@@ -9,7 +9,14 @@
 		file_server
 	}
 
-	reverse_proxy backend:8000
+	# Grabaciones de llamadas: hasta 80 MB por audio. Caddy recibe el archivo entero antes de pasarlo
+	# al backend (así una subida lenta desde el celular no ocupa un proceso de gunicorn).
+	request_body {
+		max_size 90MB
+	}
+	reverse_proxy backend:8000 {
+		request_buffers 90MB
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000"

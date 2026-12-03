@@ -7,20 +7,9 @@ from django.core.exceptions import ValidationError as ErrorDjango
 from rest_framework import serializers
 
 from .models import Configuracion
-from .pausas import almuerzo_configurado
 
 HORA = '%H:%M'
 MAX_CORREOS = 10
-
-
-class AlmuerzoSerializer(serializers.Serializer):
-    inicio = serializers.TimeField(format=HORA)
-    fin = serializers.TimeField(format=HORA)
-
-    def validate(self, datos):
-        if datos['inicio'] >= datos['fin']:
-            raise serializers.ValidationError('El almuerzo debe terminar después de empezar.')
-        return datos
 
 
 def _rango(minimo, maximo):
@@ -29,35 +18,36 @@ def _rango(minimo, maximo):
 
 class ConfiguracionSerializer(serializers.ModelSerializer):
     """
-    Lectura y edición (parcial) de la única fila de `configuracion` más el horario del almuerzo
-    (la franja de pausa "Almuerzo"). `alertas_destinatarios` es solo lectura: a quién llegan hoy.
+    Lectura y edición (parcial) de la única fila de `configuracion`. `alertas_destinatarios` es solo
+    lectura: a quién llegan hoy.
     """
 
     horario_inicio = serializers.TimeField(format=HORA)
     horario_fin = serializers.TimeField(format=HORA)
     cierre_auto_horas = serializers.IntegerField(**_rango(1, 8))
-    almuerzo = AlmuerzoSerializer(required=False)  # no se puede quitar: es privacidad
     verificaciones_por_dia = serializers.IntegerField(**_rango(1, 4))
     verificacion_limite_min = serializers.IntegerField(**_rango(1, 15))
     gps_distancia_m = serializers.IntegerField(**_rango(5, 500))
     gps_intervalo_seg = serializers.IntegerField(**_rango(30, 900))
     sin_conexion_min = serializers.IntegerField(**_rango(3, 120))
     bateria_baja_pct = serializers.IntegerField(**_rango(5, 50))
+    parada_fuera_min = serializers.IntegerField(**_rango(0, 240))
     alertas_correos = serializers.CharField(allow_blank=True, max_length=2000)
     alertas_destinatarios = serializers.SerializerMethodField()
     correo_activo = serializers.SerializerMethodField()  # hay servidor SMTP en backend/.env
     retencion_meses = serializers.IntegerField(**_rango(1, 36))
+    grabaciones_retencion_dias = serializers.IntegerField(**_rango(7, 730))
     odoo_sync_min = serializers.IntegerField(**_rango(1, 10))
     espejo_odoo_min = serializers.IntegerField(**_rango(5, 60))
 
     class Meta:
         model = Configuracion
         fields = [
-            'horario_inicio', 'horario_fin', 'cierre_auto_horas', 'almuerzo',
+            'horario_inicio', 'horario_fin', 'cierre_auto_horas',
             'verificaciones_por_dia', 'verificacion_limite_min',
             'gps_distancia_m', 'gps_intervalo_seg',
-            'sin_conexion_min', 'bateria_baja_pct', 'alertas_correos', 'alertas_destinatarios', 'correo_activo',
-            'retencion_meses', 'odoo_sync_min', 'espejo_odoo_min',
+            'sin_conexion_min', 'bateria_baja_pct', 'parada_fuera_min', 'alertas_correos', 'alertas_destinatarios', 'correo_activo',
+            'retencion_meses', 'grabaciones_retencion_dias', 'odoo_sync_min', 'espejo_odoo_min',
         ]
 
     def get_alertas_destinatarios(self, config):
@@ -65,6 +55,11 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
 
     def get_correo_activo(self, config):
         return bool(settings.EMAIL_HOST)
+
+    def validate_parada_fuera_min(self, valor):
+        if 0 < valor < 10:
+            raise serializers.ValidationError('Usa 0 (sin alerta) o de 10 a 240 minutos.')
+        return valor
 
     def validate_alertas_correos(self, valor):
         """Acepta correos separados por coma, punto y coma, espacios o saltos de línea; guarda "a, b"."""
@@ -88,21 +83,4 @@ class ConfiguracionSerializer(serializers.ModelSerializer):
         fin = datos.get('horario_fin', config.horario_fin if config else None)
         if inicio and fin and inicio >= fin:
             raise serializers.ValidationError({'horario_fin': 'El horario debe terminar después de empezar.'})
-        almuerzo = datos.get('almuerzo')
-        if almuerzo is None and ('horario_inicio' in datos or 'horario_fin' in datos):
-            actual = almuerzo_configurado()
-            almuerzo = actual and {'inicio': actual.hora_inicio, 'fin': actual.hora_fin}
-        if almuerzo and inicio and fin and not (inicio <= almuerzo['inicio'] and almuerzo['fin'] <= fin):
-            raise serializers.ValidationError({'almuerzo': 'El almuerzo debe estar dentro del horario laboral.'})
         return datos
-
-    def to_representation(self, config):
-        datos = super().to_representation(config)
-        actual = almuerzo_configurado()
-        datos['almuerzo'] = (AlmuerzoSerializer({'inicio': actual.hora_inicio, 'fin': actual.hora_fin}).data
-                             if actual and actual.activa else None)
-        return datos
-
-    def update(self, config, datos):
-        datos.pop('almuerzo', None)  # lo guarda la vista (otra tabla)
-        return super().update(config, datos)

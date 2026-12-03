@@ -393,7 +393,8 @@ def pausada_hasta():
 def _tarea(tipo, funcion, cada_min=None):
     """
     Corre `funcion(odoo)` y lo anota en el historial. Sin datos de Odoo en .env: no hace nada.
-    Si Odoo bloquea (403/429), todas las tareas de Odoo se pausan 1 h en vez de insistir.
+    Si Odoo bloquea (403/429), todas las tareas de Odoo se pausan 1 h en vez de insistir; si no está
+    disponible (502/503/504), 10 min.
     """
     global _pausa_hasta
     if not configurado() or pausada_hasta():
@@ -408,7 +409,7 @@ def _tarea(tipo, funcion, cada_min=None):
         registros = funcion(ClienteOdoo())
     except ErrorOdoo as e:
         if e.bloqueo:
-            _pausa_hasta = timezone.now() + PAUSA_POR_BLOQUEO
+            _pausa_hasta = timezone.now() + (e.pausa or PAUSA_POR_BLOQUEO)
         SincronizacionOdoo.registrar(tipo, error=e)
         raise
     SincronizacionOdoo.registrar(tipo, registros=registros)
@@ -435,3 +436,9 @@ def tarea_asistencia_ahora(odoo):
 
 def tarea_empleados():
     return _tarea(SincronizacionOdoo.Tipo.EMPLEADOS, actualizar_empleados)
+
+
+def tarea_lugares():
+    """Clientes de Odoo → lugares autorizados (solo lectura; 2 consultas). Cada 12 h."""
+    from lugares.odoo import importar_clientes
+    return _tarea(SincronizacionOdoo.Tipo.LUGARES, lambda odoo: importar_clientes(odoo)['creados'])

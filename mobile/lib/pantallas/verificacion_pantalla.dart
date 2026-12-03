@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:alarma_fuerte/alarma_fuerte.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -9,6 +10,7 @@ import 'package:local_auth_android/local_auth_android.dart';
 
 import '../servicios/api.dart';
 import '../servicios/aviso_verificacion.dart';
+import '../servicios/agenda_huellas.dart';
 import '../servicios/datos.dart';
 import '../tema.dart';
 
@@ -60,6 +62,7 @@ Future<Position?> _posicion() async {
 
 enum _Fase { esperando, enviando, exito, noRealizada }
 
+
 /// "Verificación de identidad": cuenta regresiva + huella.
 class VerificacionPantalla extends StatefulWidget {
   const VerificacionPantalla({
@@ -89,6 +92,7 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
   bool _pidiendo = false;
 
   Api get _api => widget.datos.api;
+  bool _sinSenal = false; // se confirmó sin conexión: se envía después
 
   @override
   void initState() {
@@ -119,6 +123,7 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
 
   @override
   void dispose() {
+    AlarmaFuerte.detener(); // salió de la verificación
     _reloj.cancel();
     super.dispose();
   }
@@ -131,6 +136,7 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
       if (!mounted || _fase != _Fase.esperando) return;
       switch (r) {
         case ResultadoHuella.ok:
+          AlarmaFuerte.detener(); // ya confirmó: deja de sonar
           await _enviar();
         case ResultadoHuella.fallo:
           setState(() => _mensaje = 'No se confirmó la huella. Toca el ícono para intentarlo de nuevo.');
@@ -165,6 +171,13 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
       if (!mounted) return;
       if (e.codigo == 'YA_RESPONDIDA') return _terminar(_Fase.exito);
       if (e.codigo == 'VERIFICACION_VENCIDA') return _terminar(_Fase.noRealizada);
+      if (e.sinConexion) {
+        // Sin señal: la confirmación vale igual; se guarda y se envía sola al volver la conexión
+        await widget.datos.agenda.guardarRespuesta(RespuestaGuardada(widget.verificacion.id, DateTime.now(),
+            lat: pos?.latitude, lng: pos?.longitude));
+        _sinSenal = true;
+        return _terminar(_Fase.exito);
+      }
       // Sin señal u otro error: puede reintentar mientras quede tiempo.
       setState(() {
         _fase = _Fase.esperando;
@@ -197,7 +210,9 @@ class _VerificacionPantallaState extends State<VerificacionPantalla> {
                   color: Colores.exito,
                   titulo: 'Identidad confirmada',
                   subtitulo: 'Gracias',
-                  texto: 'Tu jornada sigue normalmente.',
+                  texto: _sinSenal
+                      ? 'No hay señal: la confirmación quedó guardada y se enviará sola cuando vuelva la conexión.'
+                      : 'Tu jornada sigue normalmente.',
                   alCerrar: () => Navigator.of(context).maybePop(),
                 ),
               _Fase.noRealizada => _Resultado(

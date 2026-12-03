@@ -10,19 +10,22 @@ export interface Configuracion {
   horario_fin: string
   /** Horas después del fin del horario en que se cierra sola la jornada sin salida marcada. */
   cierre_auto_horas: number
-  almuerzo: { inicio: string; fin: string } | null
+  /** Máximo por persona y día: a cada una le tocan al azar entre 0 y este número. */
   verificaciones_por_dia: number
   verificacion_limite_min: number
   gps_distancia_m: number
   gps_intervalo_seg: number
   sin_conexion_min: number
   bateria_baja_pct: number
+  parada_fuera_min: number
   alertas_correos: string
   /** Solo lectura: a quién llegan hoy (los de alertas_correos o los administradores). */
   alertas_destinatarios: string[]
   /** Solo lectura: hay servidor de correo (SMTP) en backend/.env. */
   correo_activo: boolean
   retencion_meses: number
+  /** Días que se guardan los audios de las llamadas (7–730). */
+  grabaciones_retencion_dias: number
   odoo_sync_min: number
   espejo_odoo_min: number
 }

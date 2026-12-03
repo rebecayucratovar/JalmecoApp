@@ -20,7 +20,8 @@ CREATE TABLE administrador (
     password_hash  VARCHAR(255)  NOT NULL,
     activo         BOOLEAN       NOT NULL DEFAULT TRUE,
     creado_en      TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    password_cambiado_en TIMESTAMPTZ           -- sesiones anteriores dejan de valer
+    password_cambiado_en TIMESTAMPTZ,          -- sesiones anteriores dejan de valer
+    puede_escuchar_grabaciones BOOLEAN NOT NULL DEFAULT FALSE  -- permiso aparte (se da en /admin)
 );
 
 -- ---------------------------------------------------------------------
@@ -43,6 +44,7 @@ CREATE TABLE tecnico (
     pin_hash             VARCHAR(255),                -- PIN de 6 dígitos cifrado (NULL = "Sin PIN")
     pin_generado_en      TIMESTAMPTZ,
     activo               BOOLEAN      NOT NULL DEFAULT TRUE,
+    grabar_llamadas      BOOLEAN      NOT NULL DEFAULT FALSE,  -- graba llamadas de trabajo (con consentimiento)
     -- Último estado (denormalizado, para que el mapa en vivo cargue rápido)
     estado_actual        VARCHAR(20)  NOT NULL DEFAULT 'fuera_jornada'
                          CHECK (estado_actual IN
@@ -108,7 +110,8 @@ CREATE TABLE alerta (
     tipo          VARCHAR(30)  NOT NULL
                   CHECK (tipo IN ('sin_conexion','bateria_baja','verificacion_no_realizada',
                                   'cambio_equipo','seguimiento_detenido',
-                                  'salida_no_marcada')),
+                                  'salida_no_marcada','parada_fuera',
+                                  'grabacion_desactivada')),
     mensaje       TEXT,
     nivel         VARCHAR(12)  NOT NULL DEFAULT 'advertencia'
                   CHECK (nivel IN ('info','advertencia','critico')),
@@ -118,17 +121,6 @@ CREATE TABLE alerta (
     atendida_por  INT          REFERENCES administrador(id) ON DELETE SET NULL,
     atendida_en   TIMESTAMPTZ,
     notificada_en TIMESTAMPTZ                -- aviso por correo (NULL = falta enviar)
-);
-
--- ---------------------------------------------------------------------
---  franja_pausa — ventanas sin rastreo (privacidad, p. ej. almuerzo)
--- ---------------------------------------------------------------------
-CREATE TABLE franja_pausa (
-    id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre      VARCHAR(60) NOT NULL,
-    hora_inicio TIME        NOT NULL,
-    hora_fin    TIME        NOT NULL,
-    activa      BOOLEAN     NOT NULL DEFAULT TRUE
 );
 
 -- ---------------------------------------------------------------------
@@ -151,13 +143,15 @@ CREATE TABLE verificacion (
 CREATE TABLE configuracion (
     id                       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     retencion_meses          INT NOT NULL DEFAULT 12,   -- borrar datos más viejos
-    verificaciones_por_dia   INT NOT NULL DEFAULT 2,    -- huellas por jornada
+    grabaciones_retencion_dias INT NOT NULL DEFAULT 90 -- audios de llamadas
+                             CHECK (grabaciones_retencion_dias BETWEEN 7 AND 730),
+    verificaciones_por_dia   INT NOT NULL DEFAULT 2,    -- MÁXIMO de huellas por persona y día (al azar 0–N)
     verificacion_limite_min  INT NOT NULL DEFAULT 3,    -- minutos para responder
     odoo_sync_min            INT NOT NULL DEFAULT 2     -- cada cuánto leer asistencia (1–10 min)
                              CHECK (odoo_sync_min BETWEEN 1 AND 10),
     espejo_odoo_min          INT NOT NULL DEFAULT 8,    -- subir última ubicación a Odoo
     horario_inicio           TIME NOT NULL DEFAULT '08:00', -- horario laboral esperado
-    horario_fin              TIME NOT NULL DEFAULT '18:00', -- (el almuerzo está en franja_pausa)
+    horario_fin              TIME NOT NULL DEFAULT '18:00', -- (almuerzo = hueco entre salida y entrada en Odoo)
     gps_distancia_m          INT NOT NULL DEFAULT 25    -- un punto cada N metros recorridos…
                              CHECK (gps_distancia_m BETWEEN 5 AND 500),
     gps_intervalo_seg        INT NOT NULL DEFAULT 120   -- …o cada N segundos si está quieto
@@ -168,6 +162,8 @@ CREATE TABLE configuracion (
                              CHECK (sin_conexion_min BETWEEN 3 AND 120),
     bateria_baja_pct         INT NOT NULL DEFAULT 15    -- alerta al bajar de N % (1 por jornada)
                              CHECK (bateria_baja_pct BETWEEN 5 AND 50),
+    parada_fuera_min         INT NOT NULL DEFAULT 30    -- quieto N min fuera de un lugar autorizado; 0 = sin alerta
+                             CHECK (parada_fuera_min = 0 OR parada_fuera_min BETWEEN 10 AND 240),
     alertas_correos          TEXT NOT NULL DEFAULT '',  -- destinatarios (coma); vacío = admins activos
     odoo_ultima_sync_ok      TIMESTAMPTZ                -- última sincronización correcta (se pisa)
 );
@@ -178,10 +174,87 @@ CREATE TABLE configuracion (
 CREATE TABLE sincronizacion_odoo (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     fecha      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    tipo       VARCHAR(15) NOT NULL CHECK (tipo IN ('asistencia','empleados','espejo')),
+    tipo       VARCHAR(15) NOT NULL CHECK (tipo IN ('asistencia','empleados','lugares','espejo')),
     resultado  VARCHAR(10) NOT NULL CHECK (resultado IN ('ok','error')),
     registros  INT         NOT NULL DEFAULT 0,
     mensaje    TEXT                                     -- detalle del error
+);
+
+-- ---------------------------------------------------------------------
+--  lugar — lugares autorizados (clientes de Odoo, oficina, almacén, proveedores…)
+-- ---------------------------------------------------------------------
+CREATE TABLE lugar (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre           VARCHAR(200) NOT NULL,
+    tipo             VARCHAR(30)  NOT NULL DEFAULT 'otro'
+                     CHECK (tipo IN ('cliente_mantenimiento','cliente_instalacion','oficina','almacen','proveedor','otro')),
+    ciudad           VARCHAR(60)  NOT NULL DEFAULT '',
+    direccion        VARCHAR(300) NOT NULL DEFAULT '',
+    punto            GEOGRAPHY(Point, 4326),            -- NULL = sin ubicación
+    radio_m          SMALLINT     NOT NULL DEFAULT 150 CHECK (radio_m BETWEEN 30 AND 2000),
+    activo           BOOLEAN      NOT NULL DEFAULT TRUE,
+    ubicacion        VARCHAR(12)  NOT NULL DEFAULT 'sin_datos' CHECK (ubicacion IN ('ok','pendiente','sin_datos')),
+    enlace_mapa      TEXT         NOT NULL DEFAULT '',  -- enlace de Google Maps de Odoo
+    intentos_ubicar  SMALLINT     NOT NULL DEFAULT 0,
+    odoo_partner_id  INT UNIQUE,                        -- res.partner (clientes importados)
+    creado_en        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    actualizado_en   TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+--  parada_revisada — paradas fuera de lugar marcadas como justificadas
+-- ---------------------------------------------------------------------
+CREATE TABLE parada_revisada (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tecnico_id      INT         NOT NULL REFERENCES tecnico(id) ON DELETE CASCADE,
+    inicio          TIMESTAMPTZ NOT NULL,              -- la parada se identifica por persona + inicio
+    fin             TIMESTAMPTZ NOT NULL,
+    punto           GEOGRAPHY(Point, 4326) NOT NULL,
+    nota            VARCHAR(300) NOT NULL DEFAULT '',
+    revisada_por_id INT REFERENCES administrador(id) ON DELETE SET NULL,
+    revisada_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------
+--  grabacion — llamadas de trabajo (solo en jornada). El audio vive en GRABACIONES_DIR
+-- ---------------------------------------------------------------------
+CREATE TABLE grabacion (
+    id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tecnico_id         INT          NOT NULL REFERENCES tecnico(id) ON DELETE RESTRICT,
+    jornada_id         BIGINT       REFERENCES jornada(id) ON DELETE SET NULL,
+    canal              VARCHAR(10)  NOT NULL CHECK (canal IN ('telefono','whatsapp','voip')),
+    direccion          VARCHAR(10)  NOT NULL DEFAULT '',  -- entrante | saliente | ''
+    numero             VARCHAR(40)  NOT NULL DEFAULT '',
+    inicio             TIMESTAMPTZ  NOT NULL,
+    fin                TIMESTAMPTZ  NOT NULL,
+    duracion_s         INT          NOT NULL,
+    duracion_llamada_s INT,                               -- del registro de llamadas (teléfono)
+    tamano             BIGINT       NOT NULL,
+    sha256             CHAR(64)     NOT NULL,             -- huella del ORIGINAL (no se altera)
+    equipo_id          VARCHAR(64)  NOT NULL DEFAULT '',
+    equipo             VARCHAR(120) NOT NULL DEFAULT '',
+    fuente             VARCHAR(40)  NOT NULL DEFAULT '',  -- fuente de audio de Android
+    archivo            VARCHAR(300) NOT NULL,             -- original, relativo a GRABACIONES_DIR
+    archivo_procesado  VARCHAR(300) NOT NULL DEFAULT '',  -- con el volumen normalizado (FFmpeg)
+    estado             VARCHAR(10)  NOT NULL DEFAULT 'recibida' CHECK (estado IN ('recibida','lista','error','borrada')),
+    intentos           SMALLINT     NOT NULL DEFAULT 0,
+    error              TEXT         NOT NULL DEFAULT '',
+    recibida_en        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    procesada_en       TIMESTAMPTZ,
+    borrada_en         TIMESTAMPTZ,                       -- pasó la retención: queda el registro
+    UNIQUE (tecnico_id, sha256)                           -- reintentos del celular sin duplicar
+);
+
+-- ---------------------------------------------------------------------
+--  acceso_grabacion — auditoría: quién escuchó o descargó cada grabación
+-- ---------------------------------------------------------------------
+CREATE TABLE acceso_grabacion (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    grabacion_id     BIGINT      NOT NULL REFERENCES grabacion(id) ON DELETE CASCADE,
+    administrador_id INT         REFERENCES administrador(id) ON DELETE SET NULL,
+    accion           VARCHAR(10) NOT NULL CHECK (accion IN ('escuchar','descargar')),
+    ip               INET,
+    en               TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- =====================================================================
@@ -202,9 +275,6 @@ CREATE INDEX idx_sincronizacion_fecha    ON sincronizacion_odoo (fecha);
 -- =====================================================================
 --  DATOS INICIALES
 -- =====================================================================
-INSERT INTO franja_pausa (nombre, hora_inicio, hora_fin, activa)
-VALUES ('Almuerzo', '12:00', '13:00', TRUE);
-
 INSERT INTO configuracion DEFAULT VALUES;
 
 -- Fin del script.

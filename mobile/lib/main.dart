@@ -93,6 +93,7 @@ class _RaizState extends State<Raiz> with WidgetsBindingObserver {
       listenable: Listenable.merge([api.sesion, permisos]),
       builder: (context, _) {
         if (!api.sesion.activa) return LoginPantalla(api: api);
+        permisos.grabarLlamadas = api.sesion.tecnico?['grabar_llamadas'] == true;
         if (permisos.estado == null) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }

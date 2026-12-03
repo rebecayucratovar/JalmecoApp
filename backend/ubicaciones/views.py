@@ -3,13 +3,13 @@ from datetime import date, timedelta
 from django.contrib.gis.geos import Point
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.pausas import en_franja, franjas_activas
 from jornadas.models import Jornada
 from usuarios.consultas import con_jornada
 from usuarios.models import Tecnico
@@ -81,7 +81,6 @@ class MisUbicacionesView(APIView):
 
         tecnico = request.user
         ahora = timezone.now()
-        franjas = franjas_activas()
 
         # 1) Validar formato de cada punto (uno malo no tumba el lote)
         validos, rechazados = [], 0
@@ -92,12 +91,12 @@ class MisUbicacionesView(APIView):
             else:
                 rechazados += 1
 
-        # 2) Ligar cada punto a SU jornada (activa o ya cerrada); fuera de jornada o en pausa → rechazo
+        # 2) Ligar cada punto a SU jornada (activa o ya cerrada); fuera de jornada → rechazo
         jornadas = _jornadas_del_lote(tecnico, validos)
         nuevas = []
         for p in validos:
             jornada = _jornada_de(p['registrado_en'], jornadas)
-            if jornada is None or en_franja(p['registrado_en'], franjas):
+            if jornada is None:
                 rechazados += 1
                 continue
             nuevas.append(Ubicacion(
@@ -153,3 +152,32 @@ class RecorridoView(APIView):
         else:
             fecha = timezone.localdate()
         return Response(recorrido_del_dia(tecnico, fecha))
+
+
+class DiasConJornadaView(APIView):
+    """
+    GET /api/v1/tecnicos/{id}/dias?mes=YYYY-MM (por defecto, el mes actual en La Paz).
+    Días del mes con jornada (fecha de la entrada, hora de La Paz) y cuántas ubicaciones tienen,
+    para marcar el calendario del recorrido.
+    """
+
+    permission_classes = [EsAdmin]
+
+    def get(self, request, pk):
+        tecnico = get_object_or_404(Tecnico, pk=pk)
+        texto = request.query_params.get('mes')
+        try:
+            primero = date.fromisoformat(f'{texto}-01') if texto else timezone.localdate().replace(day=1)
+        except ValueError:
+            raise ValidationError({'mes': 'Usa el formato AAAA-MM.'})
+        siguiente = (primero + timedelta(days=32)).replace(day=1)
+        filas = (Jornada.objects.filter(tecnico=tecnico)
+                 .annotate(dia=TruncDate('inicio', tzinfo=timezone.get_current_timezone()))
+                 .filter(dia__gte=primero, dia__lt=siguiente)
+                 .values('dia')
+                 .annotate(ubicaciones=Count('ubicaciones'))
+                 .order_by('dia'))
+        return Response({
+            'mes': primero.strftime('%Y-%m'),
+            'dias': [{'fecha': f['dia'], 'ubicaciones': f['ubicaciones']} for f in filas],
+        })

@@ -1,4 +1,4 @@
-import { BellIcon, LayoutGridIcon, MapIcon, SettingsIcon, UsersIcon, type LucideIcon } from 'lucide-react'
+import { BellIcon, ClipboardCheckIcon, LayoutGridIcon, MapIcon, MapPinnedIcon, PhoneCallIcon, SettingsIcon, UsersIcon, type LucideIcon } from 'lucide-react'
 
 export interface Seccion {
   ruta: string
@@ -35,10 +35,28 @@ export const SECCIONES: Seccion[] = [
     descripcion: 'Bandeja de alertas: sin conexión, batería baja, huella no realizada, cambio de equipo y seguimiento detenido.',
   },
   {
+    ruta: '/revision',
+    titulo: 'Revisión',
+    icono: ClipboardCheckIcon,
+    descripcion: 'Paradas fuera de los lugares autorizados: ranking semanal y detalle por persona para justificar o agregar el lugar.',
+  },
+  {
+    ruta: '/lugares',
+    titulo: 'Lugares',
+    icono: MapPinnedIcon,
+    descripcion: 'Lugares autorizados: clientes de Odoo (todas las ciudades), oficinas, almacenes y proveedores.',
+  },
+  {
+    ruta: '/llamadas',
+    titulo: 'Llamadas',
+    icono: PhoneCallIcon,
+    descripcion: 'Grabaciones de las llamadas de trabajo (solo en jornada): escuchar requiere permiso y queda registrado.',
+  },
+  {
     ruta: '/configuracion',
     titulo: 'Configuración',
     icono: SettingsIcon,
-    descripcion: 'Horario y almuerzo, verificación por huella, captura GPS, umbrales y correos de alertas, Odoo y tu cuenta.',
+    descripcion: 'Horario, verificación por huella, captura GPS, umbrales y correos de alertas, Odoo y tu cuenta.',
   },
 ]
 

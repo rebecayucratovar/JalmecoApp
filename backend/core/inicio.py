@@ -14,7 +14,6 @@ from usuarios.permisos import EsAdmin
 from verificaciones.models import Verificacion
 
 from .models import Configuracion
-from .pausas import franjas_activas, minutos_utiles
 
 DIAS_GRAFICO = 7
 
@@ -23,10 +22,11 @@ def _inicio_dia(fecha):
     return timezone.make_aware(datetime.combine(fecha, time(0, 0)))
 
 
-def horas_en_campo(desde, hasta, ahora, franjas):
+def horas_en_campo(desde, hasta, ahora):
     """
-    Por cada día [desde, hasta]: horas en jornada sumadas de todo el personal (sin el almuerzo)
-    y cuántas personas trabajaron. Las jornadas abiertas cuentan hasta `ahora`.
+    Por cada día [desde, hasta]: horas en jornada sumadas de todo el personal y cuántas personas
+    trabajaron. El almuerzo marcado en Odoo no cuenta (queda entre dos jornadas). Las jornadas
+    abiertas cuentan hasta `ahora`.
     """
     ini, fin = _inicio_dia(desde), _inicio_dia(hasta + timedelta(days=1))
     jornadas = Jornada.objects.filter(inicio__lt=fin).filter(Q(fin__isnull=True) | Q(fin__gt=ini)) \
@@ -37,7 +37,7 @@ def horas_en_campo(desde, hasta, ahora, franjas):
         for dia, acumulado in dias.items():
             a, b = max(j_ini, _inicio_dia(dia)), min(j_fin, _inicio_dia(dia + timedelta(days=1)))
             if a < b:
-                acumulado['minutos'] += minutos_utiles(a, b, franjas)
+                acumulado['minutos'] += int((b - a).total_seconds() // 60)
                 acumulado['personas'].add(tecnico_id)
     return [{'fecha': dia.isoformat(), 'horas': round(v['minutos'] / 60, 1), 'personas': len(v['personas'])}
             for dia, v in dias.items()]
@@ -60,7 +60,8 @@ class DashboardView(APIView):
             estados[estado if estado in estados else Tecnico.Estado.EN_PARADA] += 1
 
         inicio_hoy = _inicio_dia(hoy)
-        verif = Verificacion.objects.filter(solicitada_en__gte=inicio_hoy).aggregate(
+        # Solo las que ya llegaron (las programadas para más tarde todavía no cuentan)
+        verif = Verificacion.objects.filter(solicitada_en__gte=inicio_hoy, solicitada_en__lte=ahora).aggregate(
             pedidas=Count('id'),
             exito=Count('id', filter=Q(resultado=Verificacion.Resultado.EXITO)),
             no_realizadas=Count('id', filter=Q(resultado=Verificacion.Resultado.NO_REALIZADA)),
@@ -86,5 +87,5 @@ class DashboardView(APIView):
             'alertas': alertas,
             'verificaciones_hoy': verif,
             'sin_conexion_min': config.sin_conexion_min,
-            'horas_campo': horas_en_campo(hoy - timedelta(days=DIAS_GRAFICO - 1), hoy, ahora, franjas_activas()),
+            'horas_campo': horas_en_campo(hoy - timedelta(days=DIAS_GRAFICO - 1), hoy, ahora),
         })

@@ -143,7 +143,8 @@ class MiCuentaTest(TestCase):
         self.assertEqual(set(put({'email': 'ana.m@jalmeco.com', 'password_actual': 'mala'}).json()['detalle']),
                          {'password_actual'})
         r = put({'email': 'ANA.M@jalmeco.com', 'password_actual': 'ClaveVieja2026'})
-        self.assertEqual(r.json(), {'id': self.admin.pk, 'nombre': 'Ana María', 'email': 'ana.m@jalmeco.com'})
+        self.assertEqual(r.json(), {'id': self.admin.pk, 'nombre': 'Ana María', 'email': 'ana.m@jalmeco.com',
+                                    'puede_escuchar_grabaciones': False})
         r = put({'email': 'otro@jalmeco.com', 'password_actual': 'ClaveVieja2026'})
         self.assertEqual(set(r.json()['detalle']), {'email'})
 

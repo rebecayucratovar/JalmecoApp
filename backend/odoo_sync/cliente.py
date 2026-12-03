@@ -10,6 +10,7 @@ una vez por proceso, no en cada sincronización (Odoo registra cada inicio de se
 """
 import hashlib
 import xmlrpc.client
+from datetime import timedelta
 
 from django.conf import settings
 
@@ -17,21 +18,36 @@ from django.conf import settings
 _UIDS = {}
 # Respuestas HTTP de Odoo.sh que indican bloqueo o exceso de pedidos: no insistir
 CODIGOS_BLOQUEO = {403, 429}
+# Odoo saturado o reiniciándose (también aparece tras varias consultas seguidas): esperar unos minutos
+CODIGOS_NO_DISPONIBLE = {502, 503, 504}
+PAUSA_BLOQUEO = timedelta(hours=1)
+PAUSA_NO_DISPONIBLE = timedelta(minutes=10)
 
 
 class ErrorOdoo(Exception):
     """Error de conexión, credenciales o permisos al hablar con Odoo."""
 
-    def __init__(self, mensaje, bloqueo=False):
+    def __init__(self, mensaje, bloqueo=False, pausa=None):
         super().__init__(mensaje)
-        self.bloqueo = bloqueo  # Odoo rechazó el acceso (403/429): pausar, no reintentar enseguida
+        self.bloqueo = bloqueo  # Odoo rechazó el acceso o no está disponible: pausar, no reintentar enseguida
+        self.pausa = pausa or (PAUSA_BLOQUEO if bloqueo else None)
+
+
+def _error_http(e):
+    """403/429 → bloqueo (1 h); 502/503/504 → Odoo no disponible (10 min). Otro error → None."""
+    if not isinstance(e, xmlrpc.client.ProtocolError):
+        return None
+    if e.errcode in CODIGOS_BLOQUEO:
+        return ErrorOdoo(f'Odoo rechazó el acceso (HTTP {e.errcode}). La sincronización se pausa un rato.',
+                         bloqueo=True, pausa=PAUSA_BLOQUEO)
+    if e.errcode in CODIGOS_NO_DISPONIBLE:
+        return ErrorOdoo(f'Odoo no está disponible ahora (HTTP {e.errcode}: saturado o reiniciándose). '
+                         'Se vuelve a intentar en unos minutos.', bloqueo=True, pausa=PAUSA_NO_DISPONIBLE)
+    return None
 
 
 def _error_de_red(url, e):
-    if isinstance(e, xmlrpc.client.ProtocolError) and e.errcode in CODIGOS_BLOQUEO:
-        return ErrorOdoo(f'Odoo rechazó el acceso (HTTP {e.errcode}). La sincronización se pausa un rato.',
-                         bloqueo=True)
-    return ErrorOdoo(f'No se pudo conectar con {url}: {e}')
+    return _error_http(e) or ErrorOdoo(f'No se pudo conectar con {url}: {e}')
 
 
 class ClienteOdoo:
@@ -84,8 +100,9 @@ class ClienteOdoo:
                 self.uid = None
             raise ErrorOdoo(f'{modelo}.{metodo}: {e.faultString.strip().splitlines()[-1]}') from e
         except Exception as e:
-            if isinstance(e, xmlrpc.client.ProtocolError) and e.errcode in CODIGOS_BLOQUEO:
-                raise _error_de_red(self.url, e) from e
+            http = _error_http(e)
+            if http:
+                raise http from e
             raise ErrorOdoo(f'{modelo}.{metodo}: {e}') from e
 
     def buscar_leer(self, modelo, dominio, campos, limite=None, orden=None):

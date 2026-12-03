@@ -11,7 +11,6 @@ from alertas.correo import enviar_pendientes
 from alertas.models import Alerta
 from alertas.servicios import revisar_bateria, revisar_sin_conexion
 from core.models import Configuracion
-from core.pausas import fin_ultima_franja, franjas_activas, minutos_utiles
 from core.retencion import limpiar, restar_meses
 from jornadas.models import Jornada
 from ubicaciones.models import Ubicacion
@@ -38,60 +37,108 @@ class Base(TestCase):
         return Jornada.objects.create(tecnico=self.tecnico, inicio=inicio)
 
 
-class PausasTest(TestCase):
-    def test_minutos_utiles_descuenta_el_almuerzo(self):
-        franjas = franjas_activas()  # Almuerzo 12:00–13:00 (dato inicial)
-        self.assertEqual(minutos_utiles(lp(11, 11), lp(11, 18), franjas), 6 * 60)
-        self.assertEqual(minutos_utiles(lp(11, 9), lp(11, 11), franjas), 120)
-        self.assertEqual(minutos_utiles(lp(11, 19), lp(11, 18), franjas), 0)
-
-    def test_fin_ultima_franja(self):
-        franjas = franjas_activas()
-        self.assertIsNone(fin_ultima_franja(lp(11, 11), franjas))
-        self.assertEqual(fin_ultima_franja(lp(11, 15), franjas), lp(11, 13))
-
 
 class SorteoHuellasTest(Base):
-    def test_no_pide_en_el_almuerzo_ni_al_marcar_entrada(self):
-        self.jornada(lp(11, 8))
-        self.assertEqual(verificaciones.programar(lp(11, 12, 30), azar=lambda: 0), 0)
-        self.assertEqual(verificaciones.programar(lp(11, 8, 5), azar=lambda: 0), 0)
+    def programar(self, ahora, azar, cuantas=2):
+        return verificaciones.programar(ahora, azar=azar, cuantas=lambda *_: cuantas)
 
-    def test_pide_segun_el_sorteo(self):
-        self.jornada(lp(11, 8))
-        self.assertEqual(verificaciones.programar(lp(11, 9), azar=lambda: 0.99), 0)  # no salió
-        self.assertEqual(verificaciones.programar(lp(11, 9), azar=lambda: 0), 1)  # salió
-        self.assertEqual(Verificacion.objects.get().solicitada_en, lp(11, 9))
+    def test_cantidad_al_azar_por_persona_y_dia(self):
+        dia = lp(11, 9).date()
+        cantidades = [verificaciones.huellas_del_dia(t, dia, 2) for t in range(1, 61)]
+        self.assertTrue(all(0 <= c <= 2 for c in cantidades))
+        self.assertEqual(set(cantidades), {0, 1, 2})  # a unos 0, a otros 1 o 2
+        # Fija durante el día (no cambia en cada vuelta del worker) y distinta otro día
+        self.assertEqual(verificaciones.huellas_del_dia(7, dia, 2), verificaciones.huellas_del_dia(7, dia, 2))
+        otros_dias = [verificaciones.huellas_del_dia(7, lp(d, 9).date(), 2) for d in range(1, 29)]
+        self.assertGreater(len(set(otros_dias)), 1)
 
-    def test_no_repite_con_una_pendiente_ni_antes_de_la_separacion(self):
+    def test_si_hoy_no_le_toca_ninguna_no_pide(self):
         self.jornada(lp(11, 8))
-        verificaciones.programar(lp(11, 9), azar=lambda: 0)
-        self.assertEqual(verificaciones.programar(lp(11, 9, 1), azar=lambda: 0), 0)  # pendiente
-        Verificacion.objects.update(resultado=Verificacion.Resultado.EXITO)
-        self.assertEqual(verificaciones.programar(lp(11, 9, 30), azar=lambda: 0), 0)  # muy pronto
-        self.assertEqual(verificaciones.programar(lp(11, 10, 30), azar=lambda: 0), 1)
+        self.assertEqual(self.programar(lp(11, 9), azar=lambda: 0, cuantas=0), 0)
+        self.assertEqual(self.programar(lp(11, 19), azar=lambda: 0, cuantas=0), 0)  # ni fuera de horario
 
-    def test_cerca_del_fin_se_completan_las_del_dia(self):
+    def horas(self):
+        return [v.solicitada_en for v in Verificacion.objects.order_by('solicitada_en')]
+
+    def test_programa_por_adelantado_al_azar_separadas_y_despues_de_la_entrada(self):
         self.jornada(lp(11, 8))
-        # A las 17:59 queda 1 minuto útil y faltan 2: probabilidad ≥ 1 aunque el azar dé 0.99
-        self.assertEqual(verificaciones.programar(lp(11, 17, 59), azar=lambda: 0.99), 1)
+        self.assertEqual(self.programar(lp(11, 8, 1), azar=lambda: 0), 2)
+        # Nunca en los primeros 10 min y separadas al menos 60 min
+        self.assertEqual(self.horas(), [lp(11, 8, 10), lp(11, 9, 10)])
+        # Ya están programadas: no se repiten en las siguientes vueltas del worker
+        self.assertEqual(self.programar(lp(11, 8, 2), azar=lambda: 0), 0)
+
+    def test_horas_repartidas_hasta_el_fin_del_horario(self):
+        self.jornada(lp(11, 8))
+        self.programar(lp(11, 8, 1), azar=lambda: 0.999)
+        a, b = self.horas()
+        self.assertLessEqual(b, lp(11, 18))
+        self.assertGreaterEqual(b - a, timedelta(minutes=60))
+
+    def test_con_horario_continuo_puede_tocar_al_mediodia(self):
+        self.jornada(lp(11, 8))  # no marcó salida al almuerzo: sigue en jornada
+        self.programar(lp(11, 12, 30), azar=lambda: 0, cuantas=1)
+        self.assertEqual(self.horas(), [lp(11, 12, 30)])
+
+    def test_al_almorzar_se_borran_las_que_no_llegaron_y_se_reprograman_al_volver(self):
+        j = self.jornada(lp(11, 8))
+        self.programar(lp(11, 9), azar=lambda: 0.5)
+        self.assertEqual(Verificacion.objects.count(), 2)
+        Verificacion.objects.filter(solicitada_en__lte=lp(11, 12)).update(resultado=Verificacion.Resultado.EXITO)
+        j.estado, j.fin = Jornada.Estado.CERRADA, lp(11, 12)
+        j.save()
+        self.programar(lp(11, 12, 1), azar=lambda: 0)
+        restantes = Verificacion.objects.count()
+        self.jornada(lp(11, 13))  # vuelve del almuerzo
+        self.programar(lp(11, 13, 1), azar=lambda: 0)
+        # La cantidad del día no se pierde: siempre 2 en total
+        self.assertEqual(Verificacion.objects.count(), 2)
+        self.assertTrue(all(h <= lp(11, 12) or h >= lp(11, 13, 10) for h in self.horas()), (restantes, self.horas()))
 
     def test_maximo_por_dia_y_minimo_fuera_de_horario(self):
         self.jornada(lp(11, 8))
         for h in (9, 11):
             Verificacion.objects.create(tecnico=self.tecnico, solicitada_en=lp(11, h),
                                         resultado=Verificacion.Resultado.EXITO)
-        self.assertEqual(verificaciones.programar(lp(11, 16), azar=lambda: 0), 0)  # ya tuvo 2
+        self.assertEqual(self.programar(lp(11, 16), azar=lambda: 0), 0)  # ya tuvo 2
 
         Verificacion.objects.all().delete()
-        self.assertEqual(verificaciones.programar(lp(11, 19), azar=lambda: 0.99), 1)  # mínimo 1
+        self.assertEqual(self.programar(lp(11, 19), azar=lambda: 0.99), 1)  # mínimo 1 si le tocaban
+        self.assertEqual(self.horas(), [lp(11, 19)])  # enseguida
         Verificacion.objects.update(resultado=Verificacion.Resultado.EXITO)
-        self.assertEqual(verificaciones.programar(lp(11, 21), azar=lambda: 0), 0)
+        self.assertEqual(self.programar(lp(11, 21), azar=lambda: 0), 0)
 
-    def test_no_pide_sin_conexion_ni_fuera_de_jornada(self):
-        self.assertEqual(verificaciones.programar(lp(11, 10), azar=lambda: 0), 0)  # sin jornada
-        self.jornada(lp(11, 8), estado_actual=Tecnico.Estado.SIN_CONEXION)
-        self.assertEqual(verificaciones.programar(lp(11, 10), azar=lambda: 0), 0)
+    def test_no_programa_fuera_de_jornada(self):
+        self.assertEqual(self.programar(lp(11, 10), azar=lambda: 0), 0)
+
+
+class HuellaSinSenalTest(Base):
+    """El celular hace sonar la huella aunque no tenga señal; el servidor espera su confirmación."""
+
+    def setUp(self):
+        super().setUp()
+        self.j = self.jornada(lp(11, 8))
+        self.v = Verificacion.objects.create(tecnico=self.tecnico, jornada=self.j, solicitada_en=lp(11, 10))
+
+    def cerrar(self, ahora):
+        return verificaciones.cerrar_vencidas(ahora=ahora)
+
+    def test_sin_noticias_del_celular_espera_a_que_vuelva(self):
+        Tecnico.objects.filter(pk=self.tecnico.pk).update(ultima_consulta=lp(11, 9, 59))
+        self.assertEqual(self.cerrar(lp(11, 10, 30)), 0)  # sin señal desde que sonó: se espera
+        # Se conecta después del plazo sin haberla confirmado → no realizada + alerta
+        Tecnico.objects.filter(pk=self.tecnico.pk).update(ultima_consulta=lp(11, 10, 31))
+        self.assertEqual(self.cerrar(lp(11, 10, 31)), 1)
+        self.assertEqual(Alerta.objects.get().tipo, 'verificacion_no_realizada')
+
+    def test_con_senal_se_cierra_al_vencer(self):
+        Tecnico.objects.filter(pk=self.tecnico.pk).update(ultima_consulta=lp(11, 10, 4))
+        self.assertEqual(self.cerrar(lp(11, 10, 4)), 1)
+
+    def test_si_se_cierra_la_jornada_sin_noticias_se_da_por_no_realizada(self):
+        self.j.estado, self.j.fin = Jornada.Estado.CERRADA, lp(11, 12)
+        self.j.save()
+        self.assertEqual(self.cerrar(lp(11, 12, 1)), 1)
 
 
 class SinConexionTest(Base):
@@ -115,9 +162,14 @@ class SinConexionTest(Base):
         self.jornada(lp(11, 8), ultima_actualizacion=lp(11, 9))
         self.assertEqual(revisar_sin_conexion(lp(11, 9, 10)), 1)
 
-    def test_el_almuerzo_no_cuenta_como_corte(self):
-        self.jornada(lp(11, 8), ultima_actualizacion=lp(11, 11, 59))
-        self.assertEqual(revisar_sin_conexion(lp(11, 12, 45)), 0)
+    def test_con_horario_continuo_el_mediodia_si_cuenta(self):
+        self.jornada(lp(11, 8), ultima_actualizacion=lp(11, 11, 59))  # no marcó almuerzo
+        self.assertEqual(revisar_sin_conexion(lp(11, 12, 30)), 1)
+
+    def test_al_volver_del_almuerzo_cuenta_desde_la_nueva_entrada(self):
+        # Marcó salida al almuerzo (jornada cerrada) y volvió a las 13:00: el silencio del almuerzo no cuenta
+        Jornada.objects.create(tecnico=self.tecnico, inicio=lp(11, 8), fin=lp(11, 12), estado=Jornada.Estado.CERRADA)
+        self.jornada(lp(11, 13), ultima_actualizacion=lp(11, 11, 59))
         self.assertEqual(revisar_sin_conexion(lp(11, 13, 20)), 0)  # cuenta desde las 13:00
         self.assertEqual(revisar_sin_conexion(lp(11, 13, 30)), 1)
 
@@ -197,45 +249,35 @@ class ConfiguracionPanelTest(TestCase):
     """GET/PUT /config desde el panel."""
 
     def setUp(self):
-        from core.models import FranjaPausa
         from usuarios.autenticacion import emitir_tokens
         admin = Administrador.objects.create(nombre='Ana', email='ana@jalmeco.com', password_hash='x')
         self.auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(admin)["access"]}'}
-        FranjaPausa.objects.all().delete()
-        self.almuerzo = FranjaPausa.objects.create(nombre='Almuerzo', hora_inicio='12:00', hora_fin='13:00')
 
     def put(self, datos):
         return self.client.put('/api/v1/config', datos, content_type='application/json', **self.auth)
 
-    def test_lee_con_almuerzo_y_destinatarios(self):
+    def test_lee_horario_y_destinatarios(self):
         r = self.client.get('/api/v1/config', **self.auth).json()
         self.assertEqual((r['horario_inicio'], r['horario_fin']), ('08:00', '18:00'))
-        self.assertEqual(r['almuerzo'], {'inicio': '12:00', 'fin': '13:00'})
+        self.assertNotIn('almuerzo', r)  # sin franja fija: el almuerzo sigue las marcaciones de Odoo
         self.assertEqual(r['alertas_destinatarios'], ['ana@jalmeco.com'])  # vacío = administradores
 
     def test_guarda_solo_lo_enviado_y_normaliza_correos(self):
-        r = self.put({'sin_conexion_min': 45, 'alertas_correos': 'Jefe@Jalmeco.com; otro@x.com\nJEFE@jalmeco.com',
-                      'almuerzo': {'inicio': '12:30', 'fin': '13:30'}})
+        r = self.put({'sin_conexion_min': 45, 'alertas_correos': 'Jefe@Jalmeco.com; otro@x.com\nJEFE@jalmeco.com'})
         self.assertEqual(r.status_code, 200, r.content)
         datos = r.json()
         self.assertEqual(datos['sin_conexion_min'], 45)
         self.assertEqual(datos['bateria_baja_pct'], 15)
         self.assertEqual(datos['alertas_correos'], 'jefe@jalmeco.com, otro@x.com')
-        self.assertEqual(datos['almuerzo'], {'inicio': '12:30', 'fin': '13:30'})
-        self.almuerzo.refresh_from_db()
-        self.assertEqual(f'{self.almuerzo.hora_inicio:%H:%M}', '12:30')
 
-    def test_valida_rangos_horario_y_almuerzo(self):
+    def test_valida_rangos_y_horario(self):
         def errores(datos):
             r = self.put(datos)
             self.assertEqual(r.status_code, 400)
             return set(r.json()['detalle'])
         self.assertEqual(errores({'gps_distancia_m': 1}), {'gps_distancia_m'})
         self.assertEqual(errores({'horario_inicio': '18:00', 'horario_fin': '08:00'}), {'horario_fin'})
-        self.assertEqual(errores({'almuerzo': {'inicio': '19:00', 'fin': '20:00'}}), {'almuerzo'})
-        self.assertEqual(errores({'horario_fin': '12:30'}), {'almuerzo'})  # dejaría el almuerzo afuera
         self.assertEqual(errores({'alertas_correos': 'no-es-correo'}), {'alertas_correos'})
-        self.assertEqual(errores({'almuerzo': None}), {'almuerzo'})  # no se puede quitar
         self.assertEqual(Configuracion.actual().gps_distancia_m, 25)
 
     def test_solo_admin(self):
@@ -246,12 +288,9 @@ class DashboardTest(TestCase):
     """GET /dashboard — resumen de Inicio."""
 
     def setUp(self):
-        from core.models import FranjaPausa
         from usuarios.autenticacion import emitir_tokens
         admin = Administrador.objects.create(nombre='Ana', email='ana@jalmeco.com', password_hash='x')
         self.auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(admin)["access"]}'}
-        FranjaPausa.objects.all().delete()
-        FranjaPausa.objects.create(nombre='Almuerzo', hora_inicio='12:00', hora_fin='13:00')
 
     def test_resumen_sin_ubicaciones(self):
         from django.utils import timezone
@@ -273,15 +312,18 @@ class DashboardTest(TestCase):
         self.assertNotIn('ultima_lat', str(r))  # el resumen no lleva ubicaciones
         self.assertEqual(len(r['horas_campo']), 7)
 
-    def test_horas_en_campo_sin_almuerzo_y_cortadas_por_dia(self):
+    def test_horas_en_campo_sin_almuerzo_marcado_y_cortadas_por_dia(self):
         from core.inicio import horas_en_campo
-        from core.pausas import franjas_activas
         t = Tecnico.objects.create(usuario='juan', nombre='Juan')
-        Jornada.objects.create(tecnico=t, inicio=lp(10, 8), fin=lp(10, 18), estado='cerrada')  # 10 h − 1 almuerzo
+        # Día 10: marcó almuerzo 12–13 (dos jornadas) → 9 h. Otro con horario continuo 8–18 → 10 h
+        Jornada.objects.create(tecnico=t, inicio=lp(10, 8), fin=lp(10, 12), estado='cerrada')
+        Jornada.objects.create(tecnico=t, inicio=lp(10, 13), fin=lp(10, 18), estado='cerrada')
+        continuo = Tecnico.objects.create(usuario='eva', nombre='Eva')
+        Jornada.objects.create(tecnico=continuo, inicio=lp(10, 8), fin=lp(10, 18), estado='cerrada')
         Jornada.objects.create(tecnico=t, inicio=lp(11, 8), fin=None)  # abierta: hasta "ahora"
-        dias = horas_en_campo(lp(9, 0).date(), lp(11, 0).date(), lp(11, 10, 30), franjas_activas())
+        dias = horas_en_campo(lp(9, 0).date(), lp(11, 0).date(), lp(11, 10, 30))
         self.assertEqual(dias, [
             {'fecha': '2026-11-09', 'horas': 0, 'personas': 0},
-            {'fecha': '2026-11-10', 'horas': 9.0, 'personas': 1},
+            {'fecha': '2026-11-10', 'horas': 19.0, 'personas': 2},
             {'fecha': '2026-11-11', 'horas': 2.5, 'personas': 1},
         ])

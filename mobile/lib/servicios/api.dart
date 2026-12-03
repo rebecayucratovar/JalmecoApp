@@ -54,16 +54,29 @@ class Api {
   Future<dynamic> post(String ruta, [Object? cuerpo]) => _conRenovacion('POST', ruta, cuerpo);
   Future<dynamic> put(String ruta, [Object? cuerpo]) => _conRenovacion('PUT', ruta, cuerpo);
 
-  Future<dynamic> _conRenovacion(String metodo, String ruta, [Object? cuerpo]) async {
+  /// POST multipart con un archivo (grabaciones de llamadas). Plazo largo: con señal débil una
+  /// grabación de varios minutos tarda en subir.
+  Future<dynamic> subirArchivo(String ruta, File archivo, Map<String, String> campos) =>
+      _reintentarSiVencio(() async {
+        final req = http.MultipartRequest('POST', Uri.parse('$_base/$ruta'))..fields.addAll(campos);
+        req.files.add(await http.MultipartFile.fromPath('archivo', archivo.path,
+            filename: archivo.uri.pathSegments.last));
+        return _mandar(req, conToken: true, plazo: const Duration(minutes: 5));
+      });
+
+  Future<dynamic> _conRenovacion(String metodo, String ruta, [Object? cuerpo]) =>
+      _reintentarSiVencio(() => _enviar(metodo, ruta, cuerpo: cuerpo));
+
+  Future<dynamic> _reintentarSiVencio(Future<dynamic> Function() pedir) async {
     try {
-      return await _enviar(metodo, ruta, cuerpo: cuerpo);
+      return await pedir();
     } on ApiError catch (e) {
       if (e.status != 401) rethrow;
       if (!await _renovarAccess()) {
         await sesion.cerrar();
         throw ApiError('Tu sesión expiró. Vuelve a ingresar.', status: 401, codigo: 'SESION_EXPIRADA');
       }
-      return _enviar(metodo, ruta, cuerpo: cuerpo);
+      return pedir();
     }
   }
 
@@ -94,13 +107,18 @@ class Api {
       req.headers['Content-Type'] = 'application/json';
       req.body = jsonEncode(cuerpo);
     }
+    return _mandar(req, conToken: conToken, plazo: Config.timeout);
+  }
+
+  Future<dynamic> _mandar(http.BaseRequest req, {required bool conToken, required Duration plazo}) async {
+    req.headers['Accept'] = 'application/json';
     if (conToken && sesion.access != null) {
       req.headers['Authorization'] = 'Bearer ${sesion.access}';
     }
 
     final http.Response res;
     try {
-      res = await http.Response.fromStream(await _http.send(req).timeout(Config.timeout));
+      res = await http.Response.fromStream(await _http.send(req).timeout(plazo));
     } on TimeoutException {
       throw ApiError('El servidor tarda en responder. Revisa tu conexión e intenta de nuevo.');
     } on SocketException {

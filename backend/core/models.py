@@ -5,36 +5,22 @@ from django.db import models
 from django.db.models import Q
 
 
-class FranjaPausa(models.Model):
-    """Ventanas sin rastreo por privacidad (p. ej. Almuerzo 12:00–13:00, hora America/La_Paz)."""
-
-    id = models.AutoField(primary_key=True)
-    nombre = models.CharField(max_length=60)
-    hora_inicio = models.TimeField()
-    hora_fin = models.TimeField()
-    activa = models.BooleanField(default=True)
-
-    class Meta:
-        db_table = 'franja_pausa'
-        verbose_name = 'franja de pausa'
-        verbose_name_plural = 'franjas de pausa'
-
-    def __str__(self):
-        return f'{self.nombre} ({self.hora_inicio:%H:%M}–{self.hora_fin:%H:%M})'
-
-
 class Configuracion(models.Model):
     """Parámetros globales del sistema (una sola fila)."""
 
     id = models.AutoField(primary_key=True)
     retencion_meses = models.IntegerField(default=12)  # borrar datos más viejos
-    verificaciones_por_dia = models.IntegerField(default=2)  # huellas por jornada
+    # Audios de llamadas: se borran pasados N días (quedan los datos de la llamada y la auditoría)
+    grabaciones_retencion_dias = models.IntegerField(default=90)
+    # MÁXIMO de huellas por persona y día: a cada una le tocan al azar entre 0 y este número
+    verificaciones_por_dia = models.IntegerField(default=2)
     verificacion_limite_min = models.IntegerField(default=3)  # minutos para responder
     # Cada cuánto leer la asistencia (entrada/salida) de Odoo: 1 a 10 min (el panel ofrece 1, 2, 5 y 10).
     # Más minutos = menos consultas a Odoo, pero la jornada se abre/cierra con ese retraso.
     odoo_sync_min = models.IntegerField(default=2, validators=[MinValueValidator(1), MaxValueValidator(10)])
     espejo_odoo_min = models.IntegerField(default=8)  # subir última ubicación a Odoo
-    # Horario laboral esperado (el almuerzo está en franja_pausa). Solo informativo:
+    # Horario laboral esperado. El almuerzo NO es una franja fija: es el hueco entre la salida y la
+    # entrada marcadas en Odoo (horario continuo = no marca y se sigue registrando). Solo informativo:
     # la jornada real la marcan la entrada/salida de Odoo.
     horario_inicio = models.TimeField(default=datetime.time(8, 0))
     horario_fin = models.TimeField(default=datetime.time(18, 0))
@@ -50,6 +36,9 @@ class Configuracion(models.Model):
     # ducto del ascensor se pierde la señal durante un mantenimiento (dura hasta ~30 min).
     sin_conexion_min = models.IntegerField(default=30, validators=[MinValueValidator(3), MaxValueValidator(120)])
     bateria_baja_pct = models.IntegerField(default=15, validators=[MinValueValidator(5), MaxValueValidator(50)])
+    # "Parada fuera de lugar": quieto N minutos donde no hay lugar autorizado (0 = sin alerta; la
+    # pantalla Revisión usa el mismo mínimo, o 20 min si está en 0)
+    parada_fuera_min = models.IntegerField(default=30, validators=[MaxValueValidator(240)])
     # A quién se envían las alertas por correo (separados por coma). Vacío = a todos los
     # administradores activos.
     alertas_correos = models.TextField(blank=True, default='')
@@ -73,6 +62,10 @@ class Configuracion(models.Model):
                                    name='configuracion_sin_conexion_rango'),
             models.CheckConstraint(condition=Q(bateria_baja_pct__gte=5, bateria_baja_pct__lte=50),
                                    name='configuracion_bateria_baja_rango'),
+            models.CheckConstraint(condition=Q(parada_fuera_min=0) | Q(parada_fuera_min__gte=10, parada_fuera_min__lte=240),
+                                   name='configuracion_parada_fuera_rango'),
+            models.CheckConstraint(condition=Q(grabaciones_retencion_dias__gte=7, grabaciones_retencion_dias__lte=730),
+                                   name='configuracion_grabaciones_retencion_rango'),
         ]
 
     def __str__(self):

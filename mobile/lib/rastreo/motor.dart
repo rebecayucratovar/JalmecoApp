@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import '../grabacion/grabaciones.dart';
 import '../modelos/estado_jornada.dart';
+import '../servicios/agenda_huellas.dart';
 import '../modelos/punto_gps.dart';
 import '../servicios/api.dart';
 import 'cola_puntos.dart';
@@ -26,6 +28,9 @@ class EstadoRastreo {
     required this.pendientes,
     this.ultimaCaptura,
     this.ultimoEnvio,
+    this.grabacion,
+    this.grabacionesPendientes = 0,
+    this.huellasPendientes = 0,
   });
 
   final ModoRastreo modo;
@@ -34,6 +39,12 @@ class EstadoRastreo {
   final DateTime? ultimaCaptura;
   final DateTime? ultimoEnvio;
 
+  /// Grabación de llamadas: null = a esta persona no le toca; true = activa; false = apagada
+  /// (accesibilidad desactivada o sin micrófono).
+  final bool? grabacion;
+  final int grabacionesPendientes;
+  final int huellasPendientes; // confirmadas sin señal, por enviar
+
   Map<String, Object?> aMapa() => {
         'tipo': 'estado_rastreo',
         'modo': modo.name,
@@ -41,6 +52,9 @@ class EstadoRastreo {
         'pendientes': pendientes,
         'captura': ultimaCaptura?.millisecondsSinceEpoch,
         'envio': ultimoEnvio?.millisecondsSinceEpoch,
+        'grabacion': grabacion,
+        'grabaciones': grabacionesPendientes,
+        'huellas': huellasPendientes,
       };
 
   static EstadoRastreo? deMapa(Object? datos) {
@@ -52,6 +66,9 @@ class EstadoRastreo {
       pendientes: datos['pendientes'] as int,
       ultimaCaptura: fecha(datos['captura']),
       ultimoEnvio: fecha(datos['envio']),
+      grabacion: datos['grabacion'] as bool?,
+      grabacionesPendientes: datos['grabaciones'] as int? ?? 0,
+      huellasPendientes: datos['huellas'] as int? ?? 0,
     );
   }
 }
@@ -75,6 +92,8 @@ class Motor {
     this.alSesionCerrada,
     this.alVerificacion,
     this.alUbicacionApagada,
+    this.grabaciones,
+    this.agenda,
     DateTime Function()? reloj,
   }) : _reloj = reloj ?? DateTime.now;
 
@@ -86,6 +105,10 @@ class Motor {
   /// Ubicación apagada en jornada: primero se avisa al trabajador (notificación que suena) y,
   /// si sigue apagada pasado este tiempo, recién al supervisor (puede ser un olvido al marcar).
   static const esperaAvisoGps = Duration(minutes: 5);
+
+  /// Grabación de llamadas apagada en jornada (y le toca grabar): pasado este tiempo, alerta al
+  /// supervisor (una por jornada; la deduplica el servidor).
+  static const esperaAvisoGrabacion = Duration(minutes: 3);
   static const loteMaximo = 500;
   static const lotesPorEnvio = 5;
 
@@ -103,6 +126,12 @@ class Motor {
 
   /// true: mostrar al trabajador "Activa tu ubicación"; false: quitar ese aviso.
   final void Function(bool apagada)? alUbicacionApagada;
+
+  /// Grabación de llamadas (null en las pruebas que no la usan).
+  final GestorGrabaciones? grabaciones;
+
+  /// Huellas programadas (suenan aunque no haya señal) y confirmaciones hechas sin señal.
+  final AgendaHuellas? agenda;
   final DateTime Function() _reloj;
 
   EstadoJornada? estado;
@@ -110,8 +139,14 @@ class Motor {
   bool gpsActivado = true;
   DateTime? ultimaCaptura;
   DateTime? ultimoEnvio;
+  bool? grabacionActiva;
+  int grabacionesPendientes = 0;
 
   DateTime? _ultimaConsulta;
+  bool _enLinea = true; // la última consulta a mi/estado respondió
+  DateTime? _ultimaSubida;
+  DateTime? _grabacionApagadaDesde;
+  bool _avisoGrabacionEnviado = false;
   DateTime? _ultimoGuardado; // hora GPS del último punto guardado
   int? _verificacionAvisada; // id de la verificación cuyo aviso está en pantalla
   StreamSubscription<PuntoGps>? _suscripcion;
@@ -130,11 +165,13 @@ class Motor {
     _enTick = true;
     try {
       final ahora = _reloj();
+      await _enviarRespuestas(); // primero: así el servidor no da por no realizada una ya confirmada
       final cada = modo == ModoRastreo.fuera ? consultaFuera : consultaEnJornada;
       if (_ultimaConsulta == null || ahora.difference(_ultimaConsulta!) >= cada) {
         await consultarEstado();
         if (_detenido) return;
       }
+      await _revisarVerificacion();
       await _aplicarModo(decidirModo(estado, _reloj()));
       if (modo == ModoRastreo.activo) {
         await _vigilarGps();
@@ -144,6 +181,7 @@ class Motor {
       if (ultimoEnvio == null || _reloj().difference(ultimoEnvio!) >= envioCada) {
         await enviarCola();
       }
+      await _revisarGrabacion();
       await _publicar();
     } catch (_) {
       // Un error inesperado no debe detener el seguimiento: se reintenta en el próximo tick.
@@ -156,7 +194,13 @@ class Motor {
     try {
       estado = EstadoJornada.fromJson(await api.get('mi/estado') as Map<String, dynamic>);
       _ultimaConsulta = _reloj();
-      _revisarVerificacion();
+      _enLinea = true;
+      final ahora = _reloj();
+      await agenda?.guardarProgramadas(
+        [for (final p in estado!.programadas) HuellaProgramada(p.id, ahora.add(Duration(seconds: p.enSeg)))],
+        estado!.limiteVerificacion,
+        ahora,
+      );
     } on ApiError catch (e) {
       if (e.codigo == 'SESION_EXPIRADA') {
         await detener();
@@ -166,19 +210,57 @@ class Motor {
       // Sin señal: se conserva el último estado conocido (los puntos se guardan igual y el
       // backend descarta los que caigan fuera de la jornada).
       _ultimaConsulta = _reloj();
+      _enLinea = !e.sinConexion && e.status != null && e.status! < 500 ? true : false;
     }
   }
 
-  void _revisarVerificacion() {
+  /// La huella que debe sonar: con señal, la que dice el servidor; sin señal, la que estaba
+  /// programada para ahora (suena igual, aunque no haya conexión).
+  Future<void> _revisarVerificacion() async {
+    int? id;
+    var segundos = 0;
+    final confirmadas = {for (final r in await agenda?.respuestas() ?? const <RespuestaGuardada>[]) r.id};
     final v = estado?.ultimaVerificacion;
-    if (v != null && v.pendiente) {
-      if (_verificacionAvisada != v.id) {
-        _verificacionAvisada = v.id;
-        alVerificacion?.call(v.id, v.segundosRestantes!);
+    if (_enLinea) {
+      if (v != null && v.pendiente && !confirmadas.contains(v.id)) {
+        id = v.id;
+        segundos = v.segundosRestantes!;
+      }
+    } else {
+      final local = await agenda?.pendienteAhora(_reloj());
+      if (local != null) {
+        id = local.id;
+        segundos = local.venceEn.difference(_reloj()).inSeconds;
+      }
+    }
+    if (id != null) {
+      if (_verificacionAvisada != id) {
+        _verificacionAvisada = id;
+        alVerificacion?.call(id, segundos);
       }
     } else if (_verificacionAvisada != null) {
       _verificacionAvisada = null;
       alVerificacion?.call(null, 0);
+    }
+  }
+
+  /// Envía las huellas confirmadas sin señal (con cuánto hace que se confirmaron).
+  Future<void> _enviarRespuestas() async {
+    final a = agenda;
+    if (a == null) return;
+    for (final r in await a.respuestas()) {
+      try {
+        await api.post('mi/verificaciones/${r.id}/responder', {
+          'resultado': 'exito',
+          'hace_seg': _reloj().difference(r.confirmada).inSeconds.clamp(0, 86400),
+          if (r.lat != null) 'lat': r.lat,
+          if (r.lng != null) 'lng': r.lng,
+        });
+        await a.quitarRespuesta(r.id);
+      } on ApiError catch (e) {
+        if (e.sinConexion || e.status == 401 || (e.status ?? 0) >= 500) return; // se reintenta luego
+        await a.quitarRespuesta(r.id); // ya respondida, vencida o borrada: no insistir
+      }
     }
   }
 
@@ -278,6 +360,40 @@ class Motor {
     return enviados;
   }
 
+  /// Grabación de llamadas: renueva el permiso (solo en jornada y si le toca), vigila que el servicio
+  /// de accesibilidad siga activo y sube las grabaciones terminadas (en jornada o fuera).
+  Future<void> _revisarGrabacion() async {
+    final g = grabaciones;
+    if (g == null) return;
+    final leTocaGrabar = estado?.grabarLlamadas ?? false;
+    final enJornada = modo == ModoRastreo.activo;
+    await g.permitir(leTocaGrabar && enJornada);
+    grabacionActiva = leTocaGrabar ? await g.servicioActivo() : null;
+
+    if (leTocaGrabar && enJornada && grabacionActiva == false) {
+      _grabacionApagadaDesde ??= _reloj();
+      if (!_avisoGrabacionEnviado && _reloj().difference(_grabacionApagadaDesde!) >= esperaAvisoGrabacion) {
+        _avisoGrabacionEnviado = true;
+        try {
+          await api.post('mi/seguimiento-detenido', {'motivo': 'grabacion_apagada'});
+        } on ApiError catch (_) {
+          _avisoGrabacionEnviado = false; // sin señal: se reintenta en el próximo tick
+        }
+      }
+    } else {
+      _grabacionApagadaDesde = null;
+      _avisoGrabacionEnviado = false;
+    }
+
+    if (_ultimaSubida == null || _reloj().difference(_ultimaSubida!) >= envioCada) {
+      _ultimaSubida = _reloj();
+      // Sin esperar: una subida lenta no debe frenar el GPS (el gestor evita subidas a la vez)
+      unawaited(g.subir(api).then((_) async => grabacionesPendientes = await g.pendientes(),
+          onError: (Object _) {}));
+    }
+    grabacionesPendientes = await g.pendientes();
+  }
+
   void _gpsEncendidoOFueraDeJornada() {
     _avisoGpsEnviado = false;
     _preavisoGpsEnviado = false;
@@ -316,6 +432,9 @@ class Motor {
       pendientes: await cola.contar(),
       ultimaCaptura: ultimaCaptura,
       ultimoEnvio: ultimoEnvio,
+      grabacion: grabacionActiva,
+      grabacionesPendientes: grabacionesPendientes,
+      huellasPendientes: (await agenda?.respuestas())?.length ?? 0,
     ));
   }
 
@@ -330,6 +449,7 @@ class Motor {
 
   Future<void> detener() async {
     _detenido = true;
+    await grabaciones?.permitir(false); // al cerrar sesión deja de grabar al instante
     await _apagarGps();
   }
 }

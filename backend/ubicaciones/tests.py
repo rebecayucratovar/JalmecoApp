@@ -110,8 +110,8 @@ class RecorridoEndpointTest(TestCase):
         self.assertEqual(len(d['jornadas']), 1)
         self.assertEqual(len(d['puntos']), 3)  # el de precisión 900 m se descarta
         self.assertEqual(d['resumen']['paradas'], 1)
-        self.assertEqual(d['resumen']['en_jornada_min'], 8 * 60)  # 9 h menos 1 h de almuerzo
-        self.assertEqual([x['nombre'] for x in d['pausas']], ['Almuerzo'])
+        self.assertEqual(d['resumen']['en_jornada_min'], 9 * 60)  # sin almuerzo marcado: 9 h completas
+        self.assertEqual(d['pausas'], [])  # sin franja fija
         self.assertGreater(d['resumen']['distancia_km'], 1)
 
     def test_dia_sin_jornada_y_fecha_invalida(self):
@@ -119,3 +119,39 @@ class RecorridoEndpointTest(TestCase):
         self.assertEqual((r.json()['jornadas'], r.json()['puntos'], r.json()['pausas']), ([], [], []))
         r = self.client.get(f'/api/v1/tecnicos/{self.t.pk}/recorrido?fecha=ayer', **self.auth)
         self.assertEqual(r.status_code, 400)
+
+    def test_dias_con_jornada_del_mes(self):
+        # Entrada a las 23:30 de La Paz del 30/11 (ya es 1/12 en UTC): cuenta el 30 de noviembre
+        Jornada.objects.create(tecnico=self.t, inicio=lp(23, 30) + timedelta(days=20))
+        r = self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=2026-11', **self.auth)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'mes': '2026-11', 'dias': [
+            {'fecha': '2026-11-10', 'ubicaciones': 4},
+            {'fecha': '2026-11-11', 'ubicaciones': 1},
+            {'fecha': '2026-11-30', 'ubicaciones': 0},
+        ]})
+        self.assertEqual(self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=2026-12', **self.auth).json()['dias'], [])
+        self.assertEqual(self.client.get(f'/api/v1/tecnicos/{self.t.pk}/dias?mes=nov', **self.auth).status_code, 400)
+
+
+class ExcursionesFalsasTest(TestCase):
+    """Quieto bajo techo, el GPS salta 100–200 m varias lecturas y vuelve: no es un recorrido."""
+
+    def punto(self, lat, lng, m, vel=None):
+        return Punto(lat=lat, lng=lng, hora=lp(9, m), velocidad=vel)
+
+    def test_estrella_bajo_techo_se_descarta(self):
+        base = (-16.5000, -68.1300)
+        lejos = [(-16.5015, -68.1310), (-16.5012, -68.1290), (-16.5018, -68.1305)]  # ~150–200 m
+        pts = [self.punto(*base, 0, 0), *[self.punto(*x, 2 + j, 0) for j, x in enumerate(lejos)],
+               self.punto(-16.50005, -68.13002, 6, 0), self.punto(*base, 8, 0)]
+        limpios = limpiar(pts)
+        self.assertEqual(len(limpios), 3)
+        self.assertTrue(all(distancia_m(limpios[0], p) < 40 for p in limpios))
+
+    def test_un_viaje_real_de_ida_y_vuelta_se_conserva(self):
+        base = (-16.5000, -68.1300)
+        ida = [(-16.5015, -68.1310), (-16.5030, -68.1320)]
+        pts = [self.punto(*base, 0, 0), *[self.punto(*x, 2 + j, 5.0) for j, x in enumerate(ida)],
+               self.punto(-16.5015, -68.1310, 6, 4.5), self.punto(*base, 8, 0)]
+        self.assertEqual(len(limpiar(pts)), 5)

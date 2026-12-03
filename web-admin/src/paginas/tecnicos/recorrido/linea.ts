@@ -8,6 +8,24 @@ const MIN_TRAMO_MS = 60_000
 /** Un hueco entre dos jornadas es "salida al almuerzo" si cae en la franja con este margen. */
 const MARGEN_ALMUERZO_MS = 30 * 60_000
 
+/**
+ * Almuerzo "según las marcaciones de Odoo" (sin franja fija): el primer hueco entre dos jornadas que
+ * empieza entre las 10:30 y las 16:30 y dura de 15 min a 3 h (cubre el almuerzo corrido, p. ej. 14–15).
+ */
+const ALMUERZO_DESDE_MIN = 10 * 60 + 30
+const ALMUERZO_HASTA_MIN = 16 * 60 + 30
+const ALMUERZO_MIN_MS = 15 * 60_000
+const ALMUERZO_MAX_MS = 3 * 60 * 60_000
+
+const formatoHora = new Intl.DateTimeFormat('en-US', { timeZone: 'America/La_Paz', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+
+/** Minutos desde la medianoche, en hora de La Paz. */
+function minutoDelDia(t: number) {
+  const partes = formatoHora.formatToParts(new Date(t))
+  const valor = (tipo: string) => Number(partes.find((p) => p.type === tipo)?.value ?? 0)
+  return valor('hour') * 60 + valor('minute')
+}
+
 export type Evento =
   | { tipo: 'entrada'; hora: number; regreso?: boolean }
   | { tipo: 'salida'; hora: number; automatica?: boolean; almuerzo?: boolean }
@@ -66,6 +84,7 @@ export function construirLinea(r: Recorrido, ahora: number = Date.now()): Evento
 
   // Almuerzo marcado en Odoo: salió (fin de una jornada) y volvió (inicio de la siguiente) cerca de la
   // franja. Se muestra UN almuerzo entre las dos, no un pedacito al final de una y otro al inicio de la otra.
+  let yaHuboAlmuerzo = false
   const almuerzoTras = r.jornadas.map((j, k) => {
     const siguiente = r.jornadas[k + 1]
     if (!j.fin || !siguiente) return null
@@ -73,7 +92,17 @@ export function construirLinea(r: Recorrido, ahora: number = Date.now()): Evento
     const hasta = ms(siguiente.inicio)
     const p = r.pausas.find((x) => desde < ms(x.fin) && hasta > ms(x.inicio)
       && desde >= ms(x.inicio) - MARGEN_ALMUERZO_MS && hasta <= ms(x.fin) + MARGEN_ALMUERZO_MS)
-    return p ? { pausa: p, desde, hasta } : null
+    if (p) return { pausa: p, desde, hasta }
+    // Sin franja fija (almuerzo según marcaciones): el primer hueco "de almuerzo" del día
+    if (!r.pausas.length && !yaHuboAlmuerzo) {
+      const empieza = minutoDelDia(desde)
+      const largo = hasta - desde
+      if (empieza >= ALMUERZO_DESDE_MIN && empieza <= ALMUERZO_HASTA_MIN && largo >= ALMUERZO_MIN_MS && largo <= ALMUERZO_MAX_MS) {
+        yaHuboAlmuerzo = true
+        return { pausa: { nombre: 'Almuerzo', inicio: j.fin, fin: siguiente.inicio }, desde, hasta }
+      }
+    }
+    return null
   })
 
   r.jornadas.forEach((j, k) => {
@@ -139,6 +168,69 @@ export function construirLinea(r: Recorrido, ahora: number = Date.now()): Evento
     }
   })
   return eventos
+}
+
+/**
+ * Un "paso" del día, como en la Cronología de Google: una parada, o el tramo entre dos (A → B).
+ * Los trayectos seguidos (cortados por "sin datos") forman un solo tramo.
+ */
+export interface Paso {
+  tipo: 'parada' | 'tramo'
+  /** Índices de los eventos de la línea de tiempo que lo forman. */
+  eventos: number[]
+  inicio: number
+  fin: number
+  desde: string
+  hasta: string
+  metros: number
+  /** El tramo tiene huecos sin datos del GPS. */
+  conHuecos: boolean
+  /** Número de la parada (solo `parada`). */
+  numero?: number
+}
+
+function nombreDe(e: Evento | undefined, comoOrigen: boolean): string {
+  if (!e) return comoOrigen ? 'Inicio' : 'Fin'
+  switch (e.tipo) {
+    case 'parada': return `Parada ${e.numero}`
+    case 'entrada': return e.regreso ? 'Regreso del almuerzo' : 'Entrada'
+    case 'salida': return e.almuerzo ? 'Salida al almuerzo' : 'Salida'
+    case 'en_curso': return 'Ahora'
+    default: return comoOrigen ? 'Inicio' : 'Fin'
+  }
+}
+
+export function construirPasos(eventos: Evento[]): Paso[] {
+  const pasos: Paso[] = []
+  let tramo: Paso | null = null
+  const cerrar = (destino: Evento | undefined) => {
+    if (!tramo) return
+    tramo.hasta = nombreDe(destino, false)
+    pasos.push(tramo)
+    tramo = null
+  }
+  eventos.forEach((e, i) => {
+    if (e.tipo === 'trayecto' || e.tipo === 'sin_datos') {
+      if (!tramo) {
+        // Origen: el último evento "con lugar" antes del tramo
+        let k = i - 1
+        while (k >= 0 && (eventos[k].tipo === 'trayecto' || eventos[k].tipo === 'sin_datos')) k--
+        tramo = { tipo: 'tramo', eventos: [], inicio: e.inicio, fin: e.fin, desde: nombreDe(eventos[k], true), hasta: '', metros: 0, conHuecos: false }
+      }
+      tramo.eventos.push(i)
+      tramo.fin = e.fin
+      if (e.tipo === 'trayecto') tramo.metros += e.metros
+      else tramo.conHuecos = true
+      return
+    }
+    cerrar(e)
+    if (e.tipo === 'parada') {
+      const nombre = `Parada ${e.numero}`
+      pasos.push({ tipo: 'parada', eventos: [i], inicio: e.inicio, fin: e.fin, desde: nombre, hasta: nombre, metros: 0, conHuecos: false, numero: e.numero })
+    }
+  })
+  cerrar(undefined)
+  return pasos
 }
 
 /** Dónde estaba a la hora `t` (interpolando entre puntos). null si está en un hueco sin datos. */

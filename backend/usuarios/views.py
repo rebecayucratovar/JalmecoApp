@@ -81,13 +81,11 @@ class RefreshView(_VistaPublica):
 def politicas_app():
     """Reglas que la app muestra y aplica (horario, almuerzo, retención, captura GPS)."""
     from core.models import Configuracion
-    from core.pausas import franja_almuerzo, franjas_activas
 
     config = Configuracion.actual()
-    almuerzo = franja_almuerzo(franjas_activas())
     return {
         'horario': config.horario_texto,
-        'franja_almuerzo': {'inicio': almuerzo.hora_inicio, 'fin': almuerzo.hora_fin} if almuerzo else None,
+        'franja_almuerzo': None,  # sin franja fija: el almuerzo sigue las marcaciones de Odoo
         'retencion_meses': config.retencion_meses,
         'verificaciones_por_dia': config.verificaciones_por_dia,
         'rastreo': {'distancia_m': config.gps_distancia_m, 'intervalo_seg': config.gps_intervalo_seg},
@@ -151,6 +149,21 @@ FUERA_DE_JORNADA = {
 }
 
 
+def _alerta_grabacion(tecnico, en_jornada):
+    """Grabación desactivada en jornada (solo si a la persona le toca grabar): una por jornada."""
+    from jornadas.models import Jornada
+
+    if not (en_jornada and tecnico.grabar_llamadas):
+        return False
+    jornada = Jornada.objects.filter(tecnico=tecnico, estado=Jornada.Estado.ACTIVA).order_by('-inicio').first()
+    if Alerta.objects.filter(tecnico=tecnico, tipo=Alerta.Tipo.GRABACION_DESACTIVADA,
+                             creada_en__gte=jornada.inicio).exists():
+        return False
+    Alerta.objects.create(tecnico=tecnico, tipo=Alerta.Tipo.GRABACION_DESACTIVADA, nivel=Alerta.Nivel.ADVERTENCIA,
+                          mensaje=f"{MOTIVOS_SEGUIMIENTO['grabacion_apagada']}.")
+    return True
+
+
 class MiSeguimientoDetenidoView(APIView):
     """
     POST /api/v1/mi/seguimiento-detenido { motivo } — la app avisa que dejará de rastrear
@@ -176,6 +189,10 @@ class MiSeguimientoDetenidoView(APIView):
         motivo = datos.validated_data['motivo']
         texto = MOTIVOS_SEGUIMIENTO[motivo]
         en_jornada = Jornada.objects.filter(tecnico=tecnico, estado=Jornada.Estado.ACTIVA).exists()
+
+        if motivo == 'grabacion_apagada':
+            return Response(SeguimientoDetenidoRespuestaSerializer(
+                {'ok': True, 'alerta_creada': _alerta_grabacion(tecnico, en_jornada)}).data)
 
         if en_jornada and motivo == 'gps_apagado':
             # Se ve en el panel al instante; vuelve a su estado normal con el próximo punto GPS

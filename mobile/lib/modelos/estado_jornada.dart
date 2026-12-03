@@ -43,6 +43,9 @@ class EstadoJornada {
     required this.distanciaKm,
     required this.rastreo,
     this.ultimaVerificacion,
+    this.grabarLlamadas = false,
+    this.programadas = const [],
+    this.limiteVerificacion = const Duration(minutes: 3),
   });
 
   final bool enJornada;
@@ -55,6 +58,14 @@ class EstadoJornada {
   final double distanciaKm;
   final Rastreo rastreo;
   final UltimaVerificacion? ultimaVerificacion;
+
+  /// A esta persona le toca grabar las llamadas de trabajo (solo en jornada). Lo activa el admin.
+  final bool grabarLlamadas;
+
+  /// Huellas que todavía no llegaron: (id, en cuántos segundos). La app las hace sonar a esa hora
+  /// aunque no tenga señal.
+  final List<({int id, int enSeg})> programadas;
+  final Duration limiteVerificacion;
 
   FaseJornada get fase {
     if (!enJornada) return FaseJornada.fuera;
@@ -77,6 +88,12 @@ class EstadoJornada {
       distanciaKm: (resumen['distancia_km'] as num).toDouble(),
       rastreo: Rastreo.fromJson(j['rastreo'] as Map<String, dynamic>),
       ultimaVerificacion: verif == null ? null : UltimaVerificacion.fromJson(verif),
+      grabarLlamadas: j['grabar_llamadas'] == true, // falta en servidores viejos
+      programadas: [
+        for (final p in (j['verificaciones_programadas'] as List? ?? const []).cast<Map>())
+          (id: (p['id'] as num).toInt(), enSeg: (p['en_seg'] as num).toInt()),
+      ],
+      limiteVerificacion: Duration(seconds: (j['verificacion_limite_seg'] as num?)?.toInt() ?? 180),
     );
   }
 }

@@ -20,6 +20,8 @@ class Administrador(models.Model):
     creado_en = models.DateTimeField(default=timezone.now)
     # Al cambiar la contraseña, las sesiones abiertas antes dejan de valer (ver autenticacion.py)
     password_cambiado_en = models.DateTimeField(null=True, blank=True)
+    # Escuchar/descargar grabaciones de llamadas es un permiso aparte (se da en el /admin de Django)
+    puede_escuchar_grabaciones = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'administrador'
@@ -80,6 +82,9 @@ class Tecnico(models.Model):
     pin_hash = models.CharField(max_length=255, null=True, blank=True)  # NULL = "Sin PIN"
     pin_generado_en = models.DateTimeField(null=True, blank=True)
     activo = models.BooleanField(default=True)
+    # Grabación de llamadas de trabajo (solo en jornada). Se activa por persona, cuando firmó el
+    # consentimiento; la app pide los permisos y graba solo si está activo.
+    grabar_llamadas = models.BooleanField(default=False)
 
     # Último estado (denormalizado para el mapa en vivo)
     estado_actual = models.CharField(max_length=20, choices=Estado.choices, default=Estado.FUERA_JORNADA)
@@ -90,6 +95,9 @@ class Tecnico(models.Model):
     )
     ultima_velocidad = models.FloatField(null=True, blank=True)  # km/h
     ultima_actualizacion = models.DateTimeField(null=True, blank=True)
+    # Última vez que la app consultó mi/estado: si el celular estuvo sin señal cuando sonó una huella,
+    # se espera a que vuelva (pudo confirmarla sin conexión) antes de dar la alerta.
+    ultima_consulta = models.DateTimeField(null=True, blank=True)
     creado_en = models.DateTimeField(default=timezone.now)
 
     class Meta:

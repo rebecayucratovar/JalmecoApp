@@ -1,7 +1,7 @@
 name: jalmeco_gps
 description: "Jalmeco GPS — app del trabajador (rastreo de jornada, Android)."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.8.1
@@ -23,9 +23,12 @@ dependencies:
   sqflite: 2.4.2                   # cola offline de puntos
   battery_plus: 7.1.2              # nivel de batería en cada punto
   path: 1.9.1                      # rutas de archivos (SQLite)
+  path_provider: 2.1.5             # carpeta privada de la app (grabaciones de llamadas)
   local_auth: 2.3.0                # huella (verificación de identidad)
   local_auth_android: 1.0.52       # textos en español de la ventana de huella (AndroidAuthMessages)
   flutter_local_notifications: 20.1.0  # aviso "Confirma tu identidad" (alta prioridad)
+  alarma_fuerte:                   # propio: tono de alarma fuerte aunque esté en vibración
+    path: paquetes/alarma_fuerte
 
 dev_dependencies:
   flutter_test:

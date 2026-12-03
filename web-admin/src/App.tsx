@@ -20,6 +20,9 @@ const TecnicosPagina = lazy(() => import('@/paginas/tecnicos/TecnicosPagina'))
 const TecnicoPagina = lazy(() => import('@/paginas/tecnicos/TecnicoPagina'))
 const AlertasPagina = lazy(() => import('@/paginas/alertas/AlertasPagina'))
 const ConfiguracionPagina = lazy(() => import('@/paginas/configuracion/ConfiguracionPagina'))
+const RevisionPagina = lazy(() => import('@/paginas/revision/RevisionPagina'))
+const LugaresPagina = lazy(() => import('@/paginas/lugares/LugaresPagina'))
+const LlamadasPagina = lazy(() => import('@/paginas/llamadas/LlamadasPagina'))
 
 function Cargando() {
   return (
@@ -37,6 +40,9 @@ const PANTALLAS: Record<string, ReactNode> = {
   '/mapa': diferida(<MapaPagina />),
   '/tecnicos': diferida(<TecnicosPagina />),
   '/alertas': diferida(<AlertasPagina />),
+  '/revision': diferida(<RevisionPagina />),
+  '/lugares': diferida(<LugaresPagina />),
+  '/llamadas': diferida(<LlamadasPagina />),
   '/configuracion': diferida(<ConfiguracionPagina />),
 }
 

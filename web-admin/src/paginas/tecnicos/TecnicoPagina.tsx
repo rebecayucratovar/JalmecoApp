@@ -10,7 +10,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { AvatarEstado, EstadoChip } from '@/components/EstadoChip'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,9 @@ export default function TecnicoPagina() {
 }
 
 function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
+  const [params] = useSearchParams()
+  const fechaInicial = /^\d{4}-\d{2}-\d{2}$/.test(params.get('fecha') ?? '') ? params.get('fecha')! : undefined
+  const horaInicial = params.get('hora') ? new Date(params.get('hora')!).getTime() || undefined : undefined
   const [editando, setEditando] = useState(false)
   const [pin, setPin] = useState(false)
   const reactivar = useGuardarTecnico(t.id)
@@ -74,7 +77,7 @@ function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
         <ArrowLeftIcon className="size-4" /> Técnicos
       </Link>
 
-      <div className="flex flex-wrap items-start gap-4">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
         <AvatarEstado nombre={t.nombre} estado={t.activo ? t.estado_actual : undefined} tamano="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -83,7 +86,7 @@ function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">{linea}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>*]:min-w-0">
           {t.celular_numero && (
             <Button variant="outline" asChild>
               <a href={`tel:${t.celular_numero.replace(/\s+/g, '')}`}><PhoneIcon /> Llamar</a>
@@ -117,7 +120,7 @@ function Ficha({ tecnico: t }: { tecnico: TecnicoAdmin }) {
         </TabsList>
 
         <TabsContent value="recorrido" className="mt-4">
-          <RecorridoPestana tecnicoId={t.id} />
+          <RecorridoPestana tecnicoId={t.id} fechaInicial={fechaInicial} horaInicial={horaInicial} />
         </TabsContent>
 
         <TabsContent value="datos" className="mt-4 grid gap-4 lg:grid-cols-2">

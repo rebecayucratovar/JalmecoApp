@@ -79,7 +79,9 @@ class EstadoPantalla extends StatelessWidget {
                     valor: _verificacion(e?.ultimaVerificacion),
                   ),
                   separador,
-                  _FilaPendientes(pendientes: r?.pendientes),
+                  // Puntos GPS + llamadas + huellas confirmadas sin señal: todo lo que espera señal
+                  _FilaPendientes(
+                      pendientes: r == null ? null : r.pendientes + r.grabacionesPendientes + r.huellasPendientes),
                 ]),
               ),
               const SizedBox(height: 16),

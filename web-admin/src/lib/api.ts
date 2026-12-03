@@ -11,6 +11,8 @@ export interface Admin {
   id: number
   nombre: string
   email: string
+  /** Permiso aparte para escuchar/descargar grabaciones de llamadas (se da en el /admin de Django). */
+  puede_escuchar_grabaciones?: boolean
 }
 
 export interface DatosSesion {
@@ -94,6 +96,28 @@ export class Api {
 
   put<T>(ruta: string, cuerpo?: unknown) {
     return this.pedir<T>(ruta, { metodo: 'PUT', cuerpo })
+  }
+
+  patch<T>(ruta: string, cuerpo?: unknown) {
+    return this.pedir<T>(ruta, { metodo: 'PATCH', cuerpo })
+  }
+
+  delete<T = null>(ruta: string) {
+    return this.pedir<T>(ruta, { metodo: 'DELETE' })
+  }
+
+  /** Un archivo (p. ej. el audio de una llamada) con el token, para reproducirlo o descargarlo. */
+  async archivo(ruta: string): Promise<Blob> {
+    let respuesta = await this.enviar(ruta, {})
+    if (respuesta.status === 401) {
+      if (!(await this.renovar())) {
+        this.almacen.guardar(null)
+        throw new ApiError('Tu sesión expiró. Vuelve a iniciar sesión.', 401, 'SESION_EXPIRADA')
+      }
+      respuesta = await this.enviar(ruta, {})
+    }
+    if (!respuesta.ok) return this.leer<never>(respuesta) // lanza ApiError con el mensaje del servidor
+    return respuesta.blob()
   }
 
   async pedir<T>(ruta: string, opciones: OpcionesPedido = {}): Promise<T> {

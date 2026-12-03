@@ -1,0 +1,19 @@
+name: alarma_fuerte
+description: Tono de alarma fuerte (canal de alarma, volumen al máximo) aunque el celular esté en vibración.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.jalmeco.alarma_fuerte
+        pluginClass: AlarmaFuertePlugin
