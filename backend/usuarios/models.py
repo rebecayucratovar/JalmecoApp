@@ -95,6 +95,9 @@ class Tecnico(models.Model):
     )
     ultima_velocidad = models.FloatField(null=True, blank=True)  # km/h
     ultima_actualizacion = models.DateTimeField(null=True, blank=True)
+    # Última vez que la app consultó mi/estado: si el celular estuvo sin señal cuando sonó una huella,
+    # se espera a que vuelva (pudo confirmarla sin conexión) antes de dar la alerta.
+    ultima_consulta = models.DateTimeField(null=True, blank=True)
     creado_en = models.DateTimeField(default=timezone.now)
 
     class Meta:

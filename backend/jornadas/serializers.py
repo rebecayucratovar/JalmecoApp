@@ -28,4 +28,6 @@ class MiEstadoSerializer(serializers.Serializer):
     resumen_hoy = ResumenHoySerializer()
     rastreo = RastreoSerializer()
     grabar_llamadas = serializers.BooleanField()
+    verificaciones_programadas = serializers.ListField(child=serializers.DictField())
+    verificacion_limite_seg = serializers.IntegerField()
     ultima_verificacion = UltimaVerificacionSerializer(allow_null=True)

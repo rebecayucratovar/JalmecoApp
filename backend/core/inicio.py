@@ -60,7 +60,8 @@ class DashboardView(APIView):
             estados[estado if estado in estados else Tecnico.Estado.EN_PARADA] += 1
 
         inicio_hoy = _inicio_dia(hoy)
-        verif = Verificacion.objects.filter(solicitada_en__gte=inicio_hoy).aggregate(
+        # Solo las que ya llegaron (las programadas para más tarde todavía no cuentan)
+        verif = Verificacion.objects.filter(solicitada_en__gte=inicio_hoy, solicitada_en__lte=ahora).aggregate(
             pedidas=Count('id'),
             exito=Count('id', filter=Q(resultado=Verificacion.Resultado.EXITO)),
             no_realizadas=Count('id', filter=Q(resultado=Verificacion.Resultado.NO_REALIZADA)),

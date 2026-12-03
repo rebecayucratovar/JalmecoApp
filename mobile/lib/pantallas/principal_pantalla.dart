@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import '../rastreo/servicio.dart';
+import '../servicios/agenda_huellas.dart';
 import '../servicios/api.dart';
 import '../servicios/datos.dart';
 import '../tema.dart';
@@ -25,7 +26,7 @@ class PrincipalPantalla extends StatefulWidget {
 }
 
 class _PrincipalPantallaState extends State<PrincipalPantalla> with WidgetsBindingObserver {
-  late final Datos _datos = widget.datos ?? Datos(widget.api, leerBateria: () => Battery().batteryLevel);
+  late final Datos _datos = widget.datos ?? Datos(widget.api, leerBateria: () => Battery().batteryLevel, agenda: AgendaArchivo());
   int _pestana = 0;
   int? _verificacionAbierta; // para abrirla sola una sola vez por solicitud
 

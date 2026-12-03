@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../grabacion/grabaciones.dart';
 import '../modelos/estado_jornada.dart';
+import '../servicios/agenda_huellas.dart';
 import '../modelos/punto_gps.dart';
 import '../servicios/api.dart';
 import 'cola_puntos.dart';
@@ -88,6 +89,7 @@ class Motor {
     this.alVerificacion,
     this.alUbicacionApagada,
     this.grabaciones,
+    this.agenda,
     DateTime Function()? reloj,
   }) : _reloj = reloj ?? DateTime.now;
 
@@ -123,6 +125,9 @@ class Motor {
 
   /// Grabación de llamadas (null en las pruebas que no la usan).
   final GestorGrabaciones? grabaciones;
+
+  /// Huellas programadas (suenan aunque no haya señal) y confirmaciones hechas sin señal.
+  final AgendaHuellas? agenda;
   final DateTime Function() _reloj;
 
   EstadoJornada? estado;
@@ -134,6 +139,7 @@ class Motor {
   int grabacionesPendientes = 0;
 
   DateTime? _ultimaConsulta;
+  bool _enLinea = true; // la última consulta a mi/estado respondió
   DateTime? _ultimaSubida;
   DateTime? _grabacionApagadaDesde;
   bool _avisoGrabacionEnviado = false;
@@ -155,11 +161,13 @@ class Motor {
     _enTick = true;
     try {
       final ahora = _reloj();
+      await _enviarRespuestas(); // primero: así el servidor no da por no realizada una ya confirmada
       final cada = modo == ModoRastreo.fuera ? consultaFuera : consultaEnJornada;
       if (_ultimaConsulta == null || ahora.difference(_ultimaConsulta!) >= cada) {
         await consultarEstado();
         if (_detenido) return;
       }
+      await _revisarVerificacion();
       await _aplicarModo(decidirModo(estado, _reloj()));
       if (modo == ModoRastreo.activo) {
         await _vigilarGps();
@@ -182,7 +190,13 @@ class Motor {
     try {
       estado = EstadoJornada.fromJson(await api.get('mi/estado') as Map<String, dynamic>);
       _ultimaConsulta = _reloj();
-      _revisarVerificacion();
+      _enLinea = true;
+      final ahora = _reloj();
+      await agenda?.guardarProgramadas(
+        [for (final p in estado!.programadas) HuellaProgramada(p.id, ahora.add(Duration(seconds: p.enSeg)))],
+        estado!.limiteVerificacion,
+        ahora,
+      );
     } on ApiError catch (e) {
       if (e.codigo == 'SESION_EXPIRADA') {
         await detener();
@@ -192,19 +206,57 @@ class Motor {
       // Sin señal: se conserva el último estado conocido (los puntos se guardan igual y el
       // backend descarta los que caigan fuera de la jornada).
       _ultimaConsulta = _reloj();
+      _enLinea = !e.sinConexion && e.status != null && e.status! < 500 ? true : false;
     }
   }
 
-  void _revisarVerificacion() {
+  /// La huella que debe sonar: con señal, la que dice el servidor; sin señal, la que estaba
+  /// programada para ahora (suena igual, aunque no haya conexión).
+  Future<void> _revisarVerificacion() async {
+    int? id;
+    var segundos = 0;
+    final confirmadas = {for (final r in await agenda?.respuestas() ?? const <RespuestaGuardada>[]) r.id};
     final v = estado?.ultimaVerificacion;
-    if (v != null && v.pendiente) {
-      if (_verificacionAvisada != v.id) {
-        _verificacionAvisada = v.id;
-        alVerificacion?.call(v.id, v.segundosRestantes!);
+    if (_enLinea) {
+      if (v != null && v.pendiente && !confirmadas.contains(v.id)) {
+        id = v.id;
+        segundos = v.segundosRestantes!;
+      }
+    } else {
+      final local = await agenda?.pendienteAhora(_reloj());
+      if (local != null) {
+        id = local.id;
+        segundos = local.venceEn.difference(_reloj()).inSeconds;
+      }
+    }
+    if (id != null) {
+      if (_verificacionAvisada != id) {
+        _verificacionAvisada = id;
+        alVerificacion?.call(id, segundos);
       }
     } else if (_verificacionAvisada != null) {
       _verificacionAvisada = null;
       alVerificacion?.call(null, 0);
+    }
+  }
+
+  /// Envía las huellas confirmadas sin señal (con cuánto hace que se confirmaron).
+  Future<void> _enviarRespuestas() async {
+    final a = agenda;
+    if (a == null) return;
+    for (final r in await a.respuestas()) {
+      try {
+        await api.post('mi/verificaciones/${r.id}/responder', {
+          'resultado': 'exito',
+          'hace_seg': _reloj().difference(r.confirmada).inSeconds.clamp(0, 86400),
+          if (r.lat != null) 'lat': r.lat,
+          if (r.lng != null) 'lng': r.lng,
+        });
+        await a.quitarRespuesta(r.id);
+      } on ApiError catch (e) {
+        if (e.sinConexion || e.status == 401 || (e.status ?? 0) >= 500) return; // se reintenta luego
+        await a.quitarRespuesta(r.id); // ya respondida, vencida o borrada: no insistir
+      }
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../grabacion/grabaciones.dart';
 import '../modelos/punto_gps.dart';
+import '../servicios/agenda_huellas.dart';
 import '../servicios/api.dart';
 import '../servicios/aviso_verificacion.dart';
 import '../servicios/sesion.dart';
@@ -111,6 +112,7 @@ class _ManejadorRastreo extends TaskHandler {
           id == null ? AvisoVerificacion.quitar() : AvisoVerificacion.mostrar(segundos),
       alUbicacionApagada: (apagada) => apagada ? AvisoUbicacion.mostrar() : AvisoUbicacion.quitar(),
       grabaciones: await GrabacionesArchivos.abrir(),
+      agenda: AgendaArchivo(),
     );
     await _motor!.tick();
   }

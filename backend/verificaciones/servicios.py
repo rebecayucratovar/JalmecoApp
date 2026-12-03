@@ -56,51 +56,77 @@ def huellas_del_dia(tecnico_id, dia, maximo):
     return random.Random(semilla).randint(0, maximo)
 
 
-def programar(ahora=None, azar=random.random, paso_min=1, cuantas=huellas_del_dia):
-    """
-    Sortea las huellas del día (la corre el worker cada `paso_min` minutos). Devuelve cuántas pidió.
+def horas_al_azar(desde, hasta, n, azar=random.random):
+    """`n` horas al azar entre `desde` y `hasta`, separadas al menos SEPARACION (menos si no caben)."""
+    if n <= 0 or hasta <= desde:
+        return []
+    total = (hasta - desde).total_seconds()
+    sep = SEPARACION.total_seconds()
+    while n > 1 and total < (n - 1) * sep:
+        n -= 1
+    libre = total - (n - 1) * sep
+    puntos = sorted(azar() * libre for _ in range(n))
+    return [desde + timedelta(seconds=p + k * sep) for k, p in enumerate(puntos)]
 
-    A cada persona le tocan hoy k huellas al azar entre 0 y el máximo (`cuantas`). Si le faltan f y
-    quedan r minutos útiles hasta el fin del horario, se pide una ahora con probabilidad f·paso/r. Así
-    salen en momentos al azar y repartidas, y al acercarse el fin del horario la probabilidad llega
-    a 1 (se cumplen las del día). Si le tocaba al menos una, trabaja después del horario y aún no
-    tuvo ninguna, se pide igual.
+
+def programar(ahora=None, azar=random.random, cuantas=huellas_del_dia, **_):
+    """
+    Programa POR ADELANTADO las huellas que le faltan hoy a cada persona en jornada, a horas al azar
+    hasta el fin del horario (la corre el worker cada minuto). Devuelve cuántas programó.
+
+    La app recibe las horas en mi/estado y hace sonar la alarma a esa hora ella sola, aunque no
+    tenga señal (en el ducto del ascensor); si confirma sin señal, envía la confirmación al volver.
+
+    - A cada persona le tocan k huellas al azar entre 0 y el máximo (`cuantas`), separadas 60 min y
+      nunca en los primeros 10 min de la jornada.
+    - Si la jornada se cierra (salió a almorzar o terminó), las que aún no llegaron se borran; al
+      volver se programan de nuevo las que falten, así la cantidad del día no se pierde.
+    - Fuera del horario: si le tocaba al menos una y no tuvo ninguna, una enseguida.
     """
     ahora = ahora or timezone.now()
     config = Configuracion.actual()
     maximo = config.verificaciones_por_dia
+    # Las programadas que todavía no llegaron y ya no tienen jornada abierta se descartan
+    Verificacion.objects.filter(resultado=Verificacion.Resultado.PENDIENTE, solicitada_en__gt=ahora).exclude(
+        jornada__estado=Jornada.Estado.ACTIVA).delete()
     if maximo <= 0:
         return 0
     dia = timezone.localdate(ahora)
     inicio_dia = hoy_a_las(ahora, time(0, 0))
-    restantes = max(0, int((hoy_a_las(ahora, config.horario_fin) - ahora).total_seconds() // 60))
+    fin_horario = hoy_a_las(ahora, config.horario_fin)
 
-    pedidas = 0
-    jornadas = (Jornada.objects.filter(estado=Jornada.Estado.ACTIVA, tecnico__activo=True)
-                .exclude(tecnico__estado_actual=Tecnico.Estado.SIN_CONEXION)  # ya hay alerta de eso
-                .select_related('tecnico'))
+    programadas = 0
+    jornadas = Jornada.objects.filter(estado=Jornada.Estado.ACTIVA, tecnico__activo=True).select_related('tecnico')
     for jornada in jornadas:
-        if ahora - jornada.inicio < MARGEN_ENTRADA:
-            continue
         le_tocan = cuantas(jornada.tecnico_id, dia, maximo)
         if le_tocan <= 0:
             continue  # hoy no le toca ninguna
         hoy = list(Verificacion.objects.filter(tecnico=jornada.tecnico, solicitada_en__gte=inicio_dia)
-                   .order_by('-solicitada_en')[:maximo])
-        if any(v.resultado == Verificacion.Resultado.PENDIENTE for v in hoy):
-            continue
-        if hoy and ahora - hoy[0].solicitada_en < SEPARACION:
-            continue
+                   .order_by('-solicitada_en'))
         faltan = le_tocan - len(hoy)
         if faltan <= 0:
             continue
-        if restantes <= 0:
-            toca = not hoy  # fuera del horario: asegura al menos 1 si le tocaba alguna
-        else:
-            toca = azar() < faltan * paso_min / restantes
-        if toca and solicitar(jornada.tecnico, jornada, ahora):
-            pedidas += 1
-    return pedidas
+        desde = max(ahora, jornada.inicio + MARGEN_ENTRADA)
+        if hoy:
+            desde = max(desde, hoy[0].solicitada_en + SEPARACION)
+        if fin_horario - desde < timedelta(minutes=1):
+            # Ya no hay horario: asegura al menos 1 si le tocaba alguna
+            if not hoy and ahora >= jornada.inicio + MARGEN_ENTRADA and solicitar(jornada.tecnico, jornada, ahora):
+                programadas += 1
+            continue
+        for hora_huella in horas_al_azar(desde, fin_horario, faltan, azar):
+            Verificacion.objects.create(tecnico=jornada.tecnico, jornada=jornada, solicitada_en=hora_huella)
+            programadas += 1
+    return programadas
+
+
+def programadas_de(tecnico, ahora=None):
+    """Las huellas de hoy que todavía no llegaron (para que la app las haga sonar aunque no tenga señal)."""
+    ahora = ahora or timezone.now()
+    return list(Verificacion.objects.filter(
+        tecnico=tecnico, resultado=Verificacion.Resultado.PENDIENTE, solicitada_en__gt=ahora,
+        jornada__estado=Jornada.Estado.ACTIVA,
+    ).order_by('solicitada_en'))
 
 
 def cerrar_vencidas(tecnico=None, ahora=None):
@@ -119,7 +145,14 @@ def cerrar_vencidas(tecnico=None, ahora=None):
         vencidas = vencidas.filter(tecnico=tecnico)
 
     cerradas = 0
-    for v in vencidas.select_related('tecnico'):
+    for v in vencidas.select_related('tecnico', 'jornada'):
+        # Sin noticias del celular desde que sonó: pudo confirmarla sin señal y la enviará al volver.
+        # Se espera mientras siga la jornada; se cierra si el celular se conecta después del plazo
+        # sin haberla confirmado, o al cerrarse la jornada.
+        contacto = v.tecnico.ultima_consulta
+        jornada_abierta = v.jornada is not None and v.jornada.estado == Jornada.Estado.ACTIVA
+        if jornada_abierta and (contacto is None or contacto < v.solicitada_en + plazo):
+            continue
         with transaction.atomic():
             # Solo una vez aunque corran a la vez el worker y mi/estado
             actualizadas = Verificacion.objects.filter(
@@ -134,3 +167,19 @@ def cerrar_vencidas(tecnico=None, ahora=None):
             )
             cerradas += 1
     return cerradas
+
+
+def corregir_alerta(verificacion, ahora=None):
+    """La huella se había dado por no realizada, pero llegó la confirmación que hizo sin señal a tiempo:
+    su alerta queda atendida y lo explica."""
+    ahora = ahora or timezone.now()
+    alerta = (Alerta.objects.filter(tecnico=verificacion.tecnico, tipo=Alerta.Tipo.VERIFICACION_NO_REALIZADA,
+                                    creada_en__gte=verificacion.solicitada_en)
+              .order_by('creada_en').first())
+    if alerta is None:
+        return
+    hora = timezone.localtime(verificacion.respondida_en).strftime('%H:%M')
+    alerta.mensaje = f'{alerta.mensaje or ""} La confirmó sin señal a las {hora}; llegó al recuperar la conexión.'.strip()
+    alerta.estado = Alerta.Estado.ATENDIDA
+    alerta.atendida_en = ahora
+    alerta.save(update_fields=['mensaje', 'estado', 'atendida_en'])

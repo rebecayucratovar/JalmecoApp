@@ -5,6 +5,7 @@ from rest_framework.views import APIView
 
 from core.models import Configuracion
 from ubicaciones.consultas import distancia_km
+from usuarios.models import Tecnico
 from usuarios.permisos import EsTecnico
 from verificaciones import servicios as verificaciones
 from verificaciones.models import Verificacion
@@ -34,8 +35,12 @@ class MiEstadoView(APIView):
         minutos = sum(((j.fin or ahora) - j.inicio).total_seconds() for j in jornadas_hoy) // 60
 
         config = Configuracion.actual()
+        Tecnico.objects.filter(pk=tecnico.pk).update(ultima_consulta=ahora)  # el celular tiene señal
+        tecnico.ultima_consulta = ahora
         verificaciones.cerrar_vencidas(tecnico=tecnico)  # por si el worker aún no pasó
-        ultima_verif = Verificacion.objects.filter(tecnico=tecnico).order_by('-solicitada_en').first()
+        ultima_verif = (Verificacion.objects.filter(tecnico=tecnico, solicitada_en__lte=ahora)
+                        .order_by('-solicitada_en').first())
+        limite = verificaciones.limite()
 
         datos = MiEstadoSerializer({
             'en_jornada': activa is not None,
@@ -50,6 +55,13 @@ class MiEstadoView(APIView):
             },
             # Cómo debe capturar la app (configurable en el panel)
             'rastreo': {'distancia_m': config.gps_distancia_m, 'intervalo_seg': config.gps_intervalo_seg},
+            # Huellas que todavía no llegaron: la app las hace sonar a esa hora aunque no tenga señal.
+            # `en_seg` = cuánto falta (la app no depende de que su reloj esté bien).
+            'verificaciones_programadas': [
+                {'id': v.pk, 'en_seg': int((v.solicitada_en - ahora).total_seconds())}
+                for v in verificaciones.programadas_de(tecnico, ahora)
+            ],
+            'verificacion_limite_seg': int(limite.total_seconds()),
             # La app graba llamadas solo si esto es true Y hay jornada activa
             'grabar_llamadas': tecnico.grabar_llamadas,
             'ultima_verificacion': {

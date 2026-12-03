@@ -57,32 +57,43 @@ class SorteoHuellasTest(Base):
         self.assertEqual(self.programar(lp(11, 9), azar=lambda: 0, cuantas=0), 0)
         self.assertEqual(self.programar(lp(11, 19), azar=lambda: 0, cuantas=0), 0)  # ni fuera de horario
 
-    def test_con_horario_continuo_puede_pedir_al_mediodia(self):
+    def horas(self):
+        return [v.solicitada_en for v in Verificacion.objects.order_by('solicitada_en')]
+
+    def test_programa_por_adelantado_al_azar_separadas_y_despues_de_la_entrada(self):
+        self.jornada(lp(11, 8))
+        self.assertEqual(self.programar(lp(11, 8, 1), azar=lambda: 0), 2)
+        # Nunca en los primeros 10 min y separadas al menos 60 min
+        self.assertEqual(self.horas(), [lp(11, 8, 10), lp(11, 9, 10)])
+        # Ya están programadas: no se repiten en las siguientes vueltas del worker
+        self.assertEqual(self.programar(lp(11, 8, 2), azar=lambda: 0), 0)
+
+    def test_horas_repartidas_hasta_el_fin_del_horario(self):
+        self.jornada(lp(11, 8))
+        self.programar(lp(11, 8, 1), azar=lambda: 0.999)
+        a, b = self.horas()
+        self.assertLessEqual(b, lp(11, 18))
+        self.assertGreaterEqual(b - a, timedelta(minutes=60))
+
+    def test_con_horario_continuo_puede_tocar_al_mediodia(self):
         self.jornada(lp(11, 8))  # no marcó salida al almuerzo: sigue en jornada
-        self.assertEqual(self.programar(lp(11, 12, 30), azar=lambda: 0), 1)
+        self.programar(lp(11, 12, 30), azar=lambda: 0, cuantas=1)
+        self.assertEqual(self.horas(), [lp(11, 12, 30)])
 
-    def test_no_pide_apenas_marca_la_entrada(self):
-        self.jornada(lp(11, 8))
-        self.assertEqual(self.programar(lp(11, 8, 5), azar=lambda: 0), 0)
-
-    def test_pide_segun_el_sorteo(self):
-        self.jornada(lp(11, 8))
-        self.assertEqual(self.programar(lp(11, 9), azar=lambda: 0.99), 0)  # no salió
-        self.assertEqual(self.programar(lp(11, 9), azar=lambda: 0), 1)  # salió
-        self.assertEqual(Verificacion.objects.get().solicitada_en, lp(11, 9))
-
-    def test_no_repite_con_una_pendiente_ni_antes_de_la_separacion(self):
-        self.jornada(lp(11, 8))
-        self.programar(lp(11, 9), azar=lambda: 0)
-        self.assertEqual(self.programar(lp(11, 9, 1), azar=lambda: 0), 0)  # pendiente
-        Verificacion.objects.update(resultado=Verificacion.Resultado.EXITO)
-        self.assertEqual(self.programar(lp(11, 9, 30), azar=lambda: 0), 0)  # muy pronto
-        self.assertEqual(self.programar(lp(11, 10, 30), azar=lambda: 0), 1)
-
-    def test_cerca_del_fin_se_completan_las_del_dia(self):
-        self.jornada(lp(11, 8))
-        # A las 17:59 queda 1 minuto útil y faltan 2: probabilidad ≥ 1 aunque el azar dé 0.99
-        self.assertEqual(self.programar(lp(11, 17, 59), azar=lambda: 0.99), 1)
+    def test_al_almorzar_se_borran_las_que_no_llegaron_y_se_reprograman_al_volver(self):
+        j = self.jornada(lp(11, 8))
+        self.programar(lp(11, 9), azar=lambda: 0.5)
+        self.assertEqual(Verificacion.objects.count(), 2)
+        Verificacion.objects.filter(solicitada_en__lte=lp(11, 12)).update(resultado=Verificacion.Resultado.EXITO)
+        j.estado, j.fin = Jornada.Estado.CERRADA, lp(11, 12)
+        j.save()
+        self.programar(lp(11, 12, 1), azar=lambda: 0)
+        restantes = Verificacion.objects.count()
+        self.jornada(lp(11, 13))  # vuelve del almuerzo
+        self.programar(lp(11, 13, 1), azar=lambda: 0)
+        # La cantidad del día no se pierde: siempre 2 en total
+        self.assertEqual(Verificacion.objects.count(), 2)
+        self.assertTrue(all(h <= lp(11, 12) or h >= lp(11, 13, 10) for h in self.horas()), (restantes, self.horas()))
 
     def test_maximo_por_dia_y_minimo_fuera_de_horario(self):
         self.jornada(lp(11, 8))
@@ -93,13 +104,41 @@ class SorteoHuellasTest(Base):
 
         Verificacion.objects.all().delete()
         self.assertEqual(self.programar(lp(11, 19), azar=lambda: 0.99), 1)  # mínimo 1 si le tocaban
+        self.assertEqual(self.horas(), [lp(11, 19)])  # enseguida
         Verificacion.objects.update(resultado=Verificacion.Resultado.EXITO)
         self.assertEqual(self.programar(lp(11, 21), azar=lambda: 0), 0)
 
-    def test_no_pide_sin_conexion_ni_fuera_de_jornada(self):
-        self.assertEqual(self.programar(lp(11, 10), azar=lambda: 0), 0)  # sin jornada
-        self.jornada(lp(11, 8), estado_actual=Tecnico.Estado.SIN_CONEXION)
+    def test_no_programa_fuera_de_jornada(self):
         self.assertEqual(self.programar(lp(11, 10), azar=lambda: 0), 0)
+
+
+class HuellaSinSenalTest(Base):
+    """El celular hace sonar la huella aunque no tenga señal; el servidor espera su confirmación."""
+
+    def setUp(self):
+        super().setUp()
+        self.j = self.jornada(lp(11, 8))
+        self.v = Verificacion.objects.create(tecnico=self.tecnico, jornada=self.j, solicitada_en=lp(11, 10))
+
+    def cerrar(self, ahora):
+        return verificaciones.cerrar_vencidas(ahora=ahora)
+
+    def test_sin_noticias_del_celular_espera_a_que_vuelva(self):
+        Tecnico.objects.filter(pk=self.tecnico.pk).update(ultima_consulta=lp(11, 9, 59))
+        self.assertEqual(self.cerrar(lp(11, 10, 30)), 0)  # sin señal desde que sonó: se espera
+        # Se conecta después del plazo sin haberla confirmado → no realizada + alerta
+        Tecnico.objects.filter(pk=self.tecnico.pk).update(ultima_consulta=lp(11, 10, 31))
+        self.assertEqual(self.cerrar(lp(11, 10, 31)), 1)
+        self.assertEqual(Alerta.objects.get().tipo, 'verificacion_no_realizada')
+
+    def test_con_senal_se_cierra_al_vencer(self):
+        Tecnico.objects.filter(pk=self.tecnico.pk).update(ultima_consulta=lp(11, 10, 4))
+        self.assertEqual(self.cerrar(lp(11, 10, 4)), 1)
+
+    def test_si_se_cierra_la_jornada_sin_noticias_se_da_por_no_realizada(self):
+        self.j.estado, self.j.fin = Jornada.Estado.CERRADA, lp(11, 12)
+        self.j.save()
+        self.assertEqual(self.cerrar(lp(11, 12, 1)), 1)
 
 
 class SinConexionTest(Base):

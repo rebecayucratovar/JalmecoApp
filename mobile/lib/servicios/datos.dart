@@ -5,26 +5,25 @@ import 'package:flutter/foundation.dart';
 import '../modelos/estado_jornada.dart';
 import '../modelos/perfil.dart';
 import '../rastreo/motor.dart';
+import 'agenda_huellas.dart';
 import 'api.dart';
 
-/// Verificación de huella que hay que responder ahora.
-class VerificacionPendiente {
-  const VerificacionPendiente(this.id, this.venceEn);
-
-  final int id;
-  final DateTime venceEn; // reloj del celular, calculado con los segundos que dio el servidor
-}
+export 'agenda_huellas.dart' show VerificacionPendiente;
 
 /// Estado de la jornada y perfil del técnico para las pantallas.
 ///
 /// Consulta GET /mi/estado cada 30 s mientras la app está al frente (la jornada la abre o
 /// cierra Odoo, así que la app debe enterarse sola). Sin conexión conserva lo último recibido.
 class Datos extends ChangeNotifier {
-  Datos(this.api, {this.intervalo = const Duration(seconds: 30), this.leerBateria});
+  Datos(this.api, {this.intervalo = const Duration(seconds: 30), this.leerBateria, AgendaHuellas? agenda})
+      : agenda = agenda ?? AgendaMemoria();
 
   final Api api;
   final Duration intervalo;
   final Future<int?> Function()? leerBateria;
+
+  /// Huellas programadas y confirmaciones sin señal (las comparte con el servicio de rastreo).
+  final AgendaHuellas agenda;
 
   EstadoJornada? estado;
   Perfil? perfil;
@@ -63,7 +62,7 @@ class Datos extends ChangeNotifier {
       if ((api.sesion.tecnico?['grabar_llamadas'] == true) != estado!.grabarLlamadas) {
         api.sesion.actualizarTecnico({'grabar_llamadas': estado!.grabarLlamadas});
       }
-      _actualizarVerificacion();
+      await _actualizarVerificacion();
       bateria = await _bateria();
       enLinea = true;
       actualizadoEn = DateTime.now();
@@ -71,15 +70,21 @@ class Datos extends ChangeNotifier {
     } on ApiError catch (e) {
       enLinea = !e.sinConexion;
       error = e.mensaje;
+      // Sin señal: la huella programada para ahora se pide igual (se envía al volver la conexión)
+      if (e.sinConexion) {
+        final local = await agenda.pendienteAhora(DateTime.now());
+        if (local != null && verificacion?.id != local.id) verificacion = local;
+      }
     } finally {
       _consultando = false;
     }
     _avisar();
   }
 
-  void _actualizarVerificacion() {
+  Future<void> _actualizarVerificacion() async {
     final v = estado?.ultimaVerificacion;
-    if (v == null || !v.pendiente) {
+    final confirmadas = {for (final r in await agenda.respuestas()) r.id};
+    if (v == null || !v.pendiente || confirmadas.contains(v.id)) {
       verificacion = null;
     } else if (verificacion?.id != v.id) {
       // El plazo lo da el servidor en segundos: no depende de que el reloj del celular esté bien.

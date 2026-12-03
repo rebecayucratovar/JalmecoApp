@@ -17,6 +17,9 @@ class ResponderVerificacionSerializer(serializers.Serializer):
     resultado = serializers.ChoiceField(choices=[Verificacion.Resultado.EXITO])
     lat = serializers.FloatField(min_value=-90, max_value=90, required=False, allow_null=True)
     lng = serializers.FloatField(min_value=-180, max_value=180, required=False, allow_null=True)
+    # Confirmada SIN SEÑAL hace N segundos (la app la guardó y la envía al volver la conexión).
+    # Se manda lo transcurrido y no la hora, así no importa si el reloj del celular está mal.
+    hace_seg = serializers.IntegerField(min_value=0, max_value=24 * 3600, required=False)
 
 
 class UltimaVerificacionSerializer(serializers.Serializer):
