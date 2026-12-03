@@ -23,8 +23,8 @@ hasta tener el equipo.
   entrega silencio así, a los 3 s se detecta (nivel 0), se reinicia con la notificación discreta
   "Jalmeco GPS · Jornada activa" (canal de importancia mínima) y se recuerda para ese celular.
 - El trabajador **no puede escuchar ni borrar** grabaciones. En el panel todos ven la lista, pero
-  escuchar o descargar requiere el permiso `puede_escuchar_grabaciones` (se da en el /admin de
-  Django) y cada reproducción o descarga queda registrada (`acceso_grabacion`).
+  escuchar o descargar requiere el permiso `puede_escuchar_grabaciones` (se da en el servidor con
+  `manage.py permiso_grabaciones --email …`; `--lista` muestra quién lo tiene) y cada reproducción o descarga queda registrada (`acceso_grabacion`).
 - Retención: `grabaciones_retencion_dias` (90 por defecto, Configuración → Odoo y datos). Pasado ese
   tiempo se borra el audio; quedan los datos de la llamada y la auditoría.
 
@@ -118,8 +118,8 @@ R2, Wasabi), con el mismo diseño.
 
 ## Cómo probar
 
-- Panel: Técnicos → Editar datos → «Grabar llamadas de trabajo». Dar el permiso de escuchar en
-  `/admin` → Administradores → «Puede escuchar grabaciones».
+- Panel: Técnicos → Editar datos → «Grabar llamadas de trabajo». Dar el permiso de escuchar:
+  `docker compose exec backend python manage.py permiso_grabaciones --email <correo>`.
 - App: al iniciar sesión, «Antes de empezar» pide también micrófono, registro de llamadas y el servicio
   de accesibilidad (sin ellos no deja continuar). Si se lo activan a alguien que ya usa la app, la
   pantalla vuelve a aparecer en la próxima consulta (≤ 2 min). Si luego se apaga la accesibilidad,
