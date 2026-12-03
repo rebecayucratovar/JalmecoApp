@@ -5,7 +5,6 @@ import '../servicios/datos.dart';
 import '../tema.dart';
 import '../utils/formato.dart';
 import '../widgets/hojas_info.dart';
-import 'grabacion_pantalla.dart';
 
 /// Inicio: estado de la jornada (activa / almuerzo / fuera) y resumen del día.
 class InicioPantalla extends StatelessWidget {
@@ -47,14 +46,6 @@ class InicioPantalla extends StatelessWidget {
               const SizedBox(height: 18),
               if (datos.verificacion != null && verificar != null) ...[
                 _AvisoVerificacion(venceEn: datos.verificacion!.venceEn, alTocar: verificar!),
-                const SizedBox(height: 18),
-              ],
-              // A quien le toca grabar llamadas y aún no activó la grabación (o se apagó)
-              if ((e?.grabarLlamadas ?? false) && datos.rastreo?.grabacion == false) ...[
-                _AvisoGrabacion(
-                  alTocar: () => Navigator.of(context)
-                      .push(MaterialPageRoute<void>(builder: (_) => const GrabacionPantalla())),
-                ),
                 const SizedBox(height: 18),
               ],
               if (e == null)
@@ -339,40 +330,6 @@ class _SinDatos extends StatelessWidget {
 }
 
 /// Verificación pendiente que el técnico dejó "para un momento".
-class _AvisoGrabacion extends StatelessWidget {
-  const _AvisoGrabacion({required this.alTocar});
-
-  final VoidCallback alTocar;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colores.error.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: alTocar,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(children: [
-            const Icon(Icons.mic_off, size: 32, color: Colores.error),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Activa la grabación de llamadas',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                Text('Falta un permiso o la accesibilidad está apagada.',
-                    style: TextStyle(color: Colores.textoSuave)),
-              ]),
-            ),
-            const Icon(Icons.chevron_right, color: Colores.textoSuave),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class _AvisoVerificacion extends StatelessWidget {
   const _AvisoVerificacion({required this.venceEn, required this.alTocar});
 

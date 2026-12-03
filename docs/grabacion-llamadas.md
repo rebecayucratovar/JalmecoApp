@@ -14,8 +14,14 @@ hasta tener el equipo.
 - **Por persona**: el admin lo activa en Técnicos → Editar datos → «Grabar llamadas de trabajo»
   (cuando firmó el consentimiento). La app recién entonces pide los permisos.
 - Canales: llamadas de teléfono (red móvil) y de WhatsApp / WhatsApp Business.
-- Transparencia: aviso visible "Grabando llamada como respaldo" mientras se graba (además del punto
-  verde del micrófono de Android, que no se puede ocultar).
+- Textos de la app (pedido de gerencia, 03/12/2026): la app **no menciona** la grabación. Los permisos
+  se piden con textos neutros ("Lo usa la app durante tu jornada"), el servicio de accesibilidad se
+  llama "Jalmeco GPS" y no hay notificación extra al grabar. El trabajador queda informado por la
+  **firma del consentimiento** (que debe decirlo claramente) y por los permisos que concede. Android
+  igual muestra el punto verde del micrófono durante la llamada (no se puede ocultar).
+- Sin notificación propia: el servicio graba sin pasar a primer plano. Si en algún modelo Android
+  entrega silencio así, a los 3 s se detecta (nivel 0), se reinicia con la notificación discreta
+  "Jalmeco GPS · Jornada activa" (canal de importancia mínima) y se recuerda para ese celular.
 - El trabajador **no puede escuchar ni borrar** grabaciones. En el panel todos ven la lista, pero
   escuchar o descargar requiere el permiso `puede_escuchar_grabaciones` (se da en el /admin de
   Django) y cada reproducción o descarga queda registrada (`acceso_grabacion`).
@@ -52,8 +58,9 @@ Celular (servicio de accesibilidad)                Servidor (VPS)               
 Módulo nativo (Kotlin, `mobile/android/.../grabacion/`): `ServicioGrabacion.kt` (detecta la llamada por
 el modo de audio, graba y escribe el latido), `Grabador.kt` (AAC mono 64 kbps ≈ 0,5 MB/min + `.json`
 con SHA-256), `Ajustes.kt` (permiso con vencimiento, fuente), `CanalGrabacion.kt` (puente con Flutter).
-Dart: `lib/grabacion/grabaciones.dart` (permiso, latido, subida), `lib/pantallas/grabacion_pantalla.dart`
-(los permisos, para el trabajador) y la pantalla de pruebas, que existe solo en la versión de desarrollo.
+Dart: `lib/grabacion/grabaciones.dart` (permiso, latido, subida); los permisos se piden en «Antes de
+empezar» (`lib/pantallas/permisos_pantalla.dart`). Lo pendiente de enviar (llamadas y huellas
+confirmadas sin señal) se suma en Estado → "Puntos por enviar".
 
 Permisos: micrófono, registro de llamadas y el servicio de accesibilidad (en APKs instalados a mano,
 Android 13+ pide antes "Permitir ajustes restringidos").
@@ -116,12 +123,12 @@ R2, Wasabi), con el mismo diseño.
 - App: al iniciar sesión, «Antes de empezar» pide también micrófono, registro de llamadas y el servicio
   de accesibilidad (sin ellos no deja continuar). Si se lo activan a alguien que ya usa la app, la
   pantalla vuelve a aparecer en la próxima consulta (≤ 2 min). Si luego se apaga la accesibilidad,
-  Inicio muestra «Activa la grabación de llamadas» y, en jornada, a los 3 min llega la alerta.
+  «Antes de empezar» vuelve a aparecer al abrir la app y, en jornada, a los 3 min llega la alerta.
 - Con la jornada abierta, hacer una llamada normal y una de WhatsApp de 15–20 s, sin altavoz y
   avisando a la otra persona. A los ~2 min aparecen en el panel (Llamadas).
 - En desarrollo no corre el worker (también consultaría Odoo): la jornada se abre a mano en el
   `/admin` (Jornadas → agregar, estado activa) y el volumen se sube con
   `docker compose exec backend python manage.py procesar_grabaciones`.
-- La versión de desarrollo ("Jalmeco GPS (dev)") tiene además la pantalla de pruebas (desde el login),
-  con "Grabar aunque no haya jornada" y la elección de fuente de audio. La bitácora se lee con:
+- La pantalla de pruebas (fuente de audio, "grabar aunque no haya jornada") quedó solo en la rama
+  `grabacion-llamadas`. La bitácora del celular se lee con:
   `adb shell "run-as com.jalmeco.jalmeco_gps.dev cat files/grabaciones/eventos.log"`.

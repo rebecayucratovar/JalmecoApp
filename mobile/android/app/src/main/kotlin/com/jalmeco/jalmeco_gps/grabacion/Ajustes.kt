@@ -57,5 +57,9 @@ object Ajustes {
 
     fun puedeGrabar(ctx: Context) = enJornada(ctx) || ignorarJornada(ctx)
 
+    /** Este celular entrega silencio si el servicio no está en primer plano (se detecta solo). */
+    fun necesitaPrimerPlano(ctx: Context) = prefs(ctx).getBoolean("necesita_primer_plano", false)
+    fun setNecesitaPrimerPlano(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("necesita_primer_plano", v).apply()
+
     fun nombreFuente(fuente: Int) = FUENTES[fuente] ?: "fuente $fuente"
 }

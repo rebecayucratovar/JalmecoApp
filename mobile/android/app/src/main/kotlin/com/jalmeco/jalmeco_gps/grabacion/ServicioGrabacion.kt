@@ -118,7 +118,33 @@ class ServicioGrabacion : AccessibilityService() {
             Registro.anotar(this, "✖ Falta el permiso de micrófono")
             return
         }
-        // Aviso visible mientras se graba (transparencia) + lo exige Android para usar el micrófono
+        // Sin notificación extra (pedido de gerencia): el servicio de accesibilidad puede usar el micrófono.
+        // Si en este celular Android entrega silencio sin un servicio en primer plano, se usa la
+        // notificación discreta de siempre ("Jalmeco GPS · Jornada activa") y se recuerda para la próxima.
+        if (Ajustes.necesitaPrimerPlano(this)) primerPlano()
+        if (!grabador.iniciar(canal, paquete, Ajustes.fuente(this))) return
+        if (!Ajustes.necesitaPrimerPlano(this)) {
+            grabador.amplitud() // la primera lectura siempre es 0: pone el contador en cero
+            handler.postDelayed({ revisarSilencio(canal, paquete) }, 3000)
+        }
+    }
+
+    /** A los 3 s: si llega silencio absoluto, Android bloquea el micrófono sin primer plano. */
+    private fun revisarSilencio(canal: String, paquete: String?) {
+        if (!grabador.grabando || grabador.canal != canal) return
+        val nivel = grabador.amplitud()
+        if (nivel > 0) {
+            Registro.anotar(this, "Micrófono con audio sin notificación (nivel $nivel)")
+            return
+        }
+        Registro.anotar(this, "⚠ Silencio sin primer plano: se usa la notificación de la jornada desde ahora")
+        Ajustes.setNecesitaPrimerPlano(this, true)
+        grabador.descartar()
+        primerPlano()
+        grabador.iniciar(canal, paquete, Ajustes.fuente(this))
+    }
+
+    private fun primerPlano() {
         try {
             val aviso = notificacion()
             if (Build.VERSION.SDK_INT >= 30) {
@@ -127,9 +153,8 @@ class ServicioGrabacion : AccessibilityService() {
                 startForeground(ID_AVISO, aviso)
             }
         } catch (e: Exception) {
-            Registro.anotar(this, "⚠ No se pudo mostrar el aviso de grabación: ${e.javaClass.simpleName} ${e.message ?: ""}")
+            Registro.anotar(this, "⚠ No se pudo pasar a primer plano: ${e.javaClass.simpleName} ${e.message ?: ""}")
         }
-        grabador.iniciar(canal, paquete, Ajustes.fuente(this))
     }
 
     private fun terminar() {
@@ -180,23 +205,27 @@ class ServicioGrabacion : AccessibilityService() {
     }
 
     private fun crearCanal() {
-        val canal = NotificationChannel(CANAL, "Grabación de llamadas", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Aviso mientras se graba una llamada de trabajo"
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel("grabacion") // canal anterior (versiones de prueba)
+        // Mínima importancia: sin sonido, sin ícono en la barra; solo si este celular la necesita
+        val canal = NotificationChannel(CANAL, "Servicio de la app", NotificationManager.IMPORTANCE_MIN).apply {
+            description = "Mantiene la app activa durante tu jornada"
+            setShowBadge(false)
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(canal)
+        nm.createNotificationChannel(canal)
     }
 
+    /** Igual que la del seguimiento: no menciona la grabación. */
     private fun notificacion(): Notification =
         Notification.Builder(this, CANAL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Grabando llamada como respaldo")
-            .setContentText("Jalmeco GPS · solo llamadas en jornada")
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("Jalmeco GPS")
+            .setContentText("Jornada activa")
             .setOngoing(true)
-            .setUsesChronometer(true)
             .build()
 
     companion object {
-        private const val CANAL = "grabacion"
+        private const val CANAL = "servicio_jornada"
         private const val ID_AVISO = 7101
 
         /** El sistema conectó el servicio (la accesibilidad está activa y funcionando). */

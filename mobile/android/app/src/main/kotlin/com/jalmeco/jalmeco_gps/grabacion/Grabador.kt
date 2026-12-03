@@ -59,6 +59,27 @@ class Grabador(private val ctx: Context) {
         }
     }
 
+    /** Nivel máximo de audio desde la lectura anterior (0 = silencio absoluto). */
+    fun amplitud(): Int = try {
+        recorder?.maxAmplitude ?: 0
+    } catch (_: Exception) {
+        0
+    }
+
+    /** Corta la grabación y borra el archivo (sin guardarla). */
+    fun descartar() {
+        val r = recorder ?: return
+        val f = archivo
+        recorder = null
+        archivo = null
+        try {
+            r.stop()
+        } catch (_: Exception) {
+        }
+        r.release()
+        f?.delete()
+    }
+
     /** Cierra el archivo y escribe sus datos. Devuelve el archivo, o null si quedó vacío. */
     fun detener(): File? {
         val r = recorder ?: return null

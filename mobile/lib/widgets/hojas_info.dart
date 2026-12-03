@@ -79,8 +79,7 @@ Future<void> mostrarComoSeUsaUbicacion(BuildContext context, Politicas? p) {
       (
         'Qué se registra',
         'Tu ubicación cuando te desplazas (aprox. cada $distancia m) o $intervalo si estás quieto, '
-            'la distancia recorrida y el nivel de batería del celular. Nada más: no accedemos a tus '
-            'fotos, mensajes ni llamadas.'
+            'la distancia recorrida y el nivel de batería del celular. No accedemos a tus fotos ni mensajes.'
       ),
       (
         'Cuándo se registra',

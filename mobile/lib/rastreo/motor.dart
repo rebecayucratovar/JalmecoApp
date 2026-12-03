@@ -30,6 +30,7 @@ class EstadoRastreo {
     this.ultimoEnvio,
     this.grabacion,
     this.grabacionesPendientes = 0,
+    this.huellasPendientes = 0,
   });
 
   final ModoRastreo modo;
@@ -42,6 +43,7 @@ class EstadoRastreo {
   /// (accesibilidad desactivada o sin micrófono).
   final bool? grabacion;
   final int grabacionesPendientes;
+  final int huellasPendientes; // confirmadas sin señal, por enviar
 
   Map<String, Object?> aMapa() => {
         'tipo': 'estado_rastreo',
@@ -52,6 +54,7 @@ class EstadoRastreo {
         'envio': ultimoEnvio?.millisecondsSinceEpoch,
         'grabacion': grabacion,
         'grabaciones': grabacionesPendientes,
+        'huellas': huellasPendientes,
       };
 
   static EstadoRastreo? deMapa(Object? datos) {
@@ -65,6 +68,7 @@ class EstadoRastreo {
       ultimoEnvio: fecha(datos['envio']),
       grabacion: datos['grabacion'] as bool?,
       grabacionesPendientes: datos['grabaciones'] as int? ?? 0,
+      huellasPendientes: datos['huellas'] as int? ?? 0,
     );
   }
 }
@@ -430,6 +434,7 @@ class Motor {
       ultimoEnvio: ultimoEnvio,
       grabacion: grabacionActiva,
       grabacionesPendientes: grabacionesPendientes,
+      huellasPendientes: (await agenda?.respuestas())?.length ?? 0,
     ));
   }
 
