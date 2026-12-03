@@ -20,7 +20,7 @@ class Administrador(models.Model):
     creado_en = models.DateTimeField(default=timezone.now)
     # Al cambiar la contraseña, las sesiones abiertas antes dejan de valer (ver autenticacion.py)
     password_cambiado_en = models.DateTimeField(null=True, blank=True)
-    # Escuchar/descargar grabaciones de llamadas es un permiso aparte (se da en el /admin de Django)
+    # Escuchar/descargar grabaciones de llamadas es un permiso aparte (manage.py permiso_grabaciones)
     puede_escuchar_grabaciones = models.BooleanField(default=False)
 
     class Meta:
