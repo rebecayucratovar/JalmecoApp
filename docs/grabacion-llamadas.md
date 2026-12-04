@@ -126,8 +126,8 @@ R2, Wasabi), con el mismo diseño.
   «Antes de empezar» vuelve a aparecer al abrir la app y, en jornada, a los 3 min llega la alerta.
 - Con la jornada abierta, hacer una llamada normal y una de WhatsApp de 15–20 s, sin altavoz y
   avisando a la otra persona. A los ~2 min aparecen en el panel (Llamadas).
-- En desarrollo no corre el worker (también consultaría Odoo): la jornada se abre a mano en el
-  `/admin` (Jornadas → agregar, estado activa) y el volumen se sube con
+- En desarrollo no corre el worker (también consultaría Odoo): la jornada se abre a mano con
+  `manage.py abrir_jornada <id-del-técnico>` y el volumen se sube con
   `docker compose exec backend python manage.py procesar_grabaciones`.
 - La pantalla de pruebas (fuente de audio, "grabar aunque no haya jornada") quedó solo en la rama
   `grabacion-llamadas`. La bitácora del celular se lee con:
