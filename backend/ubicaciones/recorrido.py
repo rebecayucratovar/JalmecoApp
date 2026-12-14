@@ -21,7 +21,10 @@ MIN_PARADA = timedelta(minutes=5)
 # Un hueco sin puntos más largo que esto corta el trayecto (GPS apagado, sin captura, almuerzo):
 # no se dibuja una línea recta ni se suma distancia a través del hueco.
 MAX_HUECO = timedelta(minutes=20)
-MAX_PRECISION_M = 100  # puntos con peor precisión se ignoran (ubicación por antenas, no GPS)
+# Puntos con peor precisión se ignoran (recorrido, paradas, Revisión y mapa en vivo). Con GPS el
+# celular da 5–25 m; las ubicaciones estimadas por WiFi/antenas dan 50–400 m y vienen con velocidad 0
+# (en producción, 14/12/2026: con 100 m todavía pasaban puntos de 74–100 m corridos cientos de metros).
+MAX_PRECISION_M = 50
 
 
 @dataclass

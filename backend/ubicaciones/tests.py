@@ -177,3 +177,11 @@ class MapaEnVivoPrecisionTest(TestCase):
         self.assertEqual((t.ultima_lat, t.ultima_lng, t.estado_actual), (-16.4950, -68.1530, 'en_parada'))
         self.assertEqual(t.ultima_bateria, 50)  # sigue conectado: hora y batería del último
         self.assertGreater(t.ultima_actualizacion, ahora - timedelta(minutes=1, seconds=5))
+        # 85 m (estimada por antenas, velocidad 0) tampoco mueve a la persona
+        Ubicacion = t.ubicaciones.model
+        self.client.post('/api/v1/mi/ubicaciones', {'puntos': [
+            {'lat': -16.4990, 'lng': -68.1560, 'precision_m': 85, 'velocidad': 0,
+             'registrado_en': timezone.now().isoformat()}]}, content_type='application/json', **auth)
+        t.refresh_from_db()
+        self.assertEqual((t.ultima_lat, t.ultima_lng), (-16.4950, -68.1530))
+        self.assertEqual(Ubicacion.objects.filter(tecnico=t).count(), 3)  # se guardan todos igual
