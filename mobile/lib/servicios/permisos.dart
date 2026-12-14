@@ -1,5 +1,6 @@
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../grabacion/grabacion_nativa.dart';
@@ -15,6 +16,7 @@ class EstadoPermisos {
     required this.notificaciones,
     required this.notificacionesBloqueadas,
     required this.bateria,
+    this.ubicacionPrecisa = true,
     this.microfono = false,
     this.registroLlamadas = false,
     this.accesibilidad = false,
@@ -25,6 +27,10 @@ class EstadoPermisos {
   final bool notificacionesBloqueadas; // el usuario eligió "No volver a preguntar"
   final bool bateria; // la app está fuera del ahorro de batería (recomendado, no obligatorio)
 
+  /// Android 12+ deja dar la ubicación "aproximada" (error de cientos de metros a kilómetros):
+  /// no sirve para el recorrido, hace falta la precisa.
+  final bool ubicacionPrecisa;
+
   // Grabación de llamadas (solo se piden a quien el admin se la activó)
   final bool microfono;
   final bool registroLlamadas;
@@ -33,7 +39,7 @@ class EstadoPermisos {
   bool get grabacionLista => microfono && registroLlamadas && accesibilidad;
 
   /// Lo mínimo para trabajar: ubicación "todo el tiempo" + notificaciones.
-  bool get listos => ubicacion == EstadoUbicacion.siempre && notificaciones;
+  bool get listos => ubicacion == EstadoUbicacion.siempre && ubicacionPrecisa && notificaciones;
 }
 
 /// Acceso a los permisos de Android (se reemplaza por uno falso en las pruebas).
@@ -57,6 +63,10 @@ class FuentePermisosAndroid implements FuentePermisos {
     final siempre = await Permission.locationAlways.status;
     final notif = await Permission.notification.status;
     final bateria = await Permission.ignoreBatteryOptimizations.status;
+    var precisa = true;
+    try {
+      precisa = await Geolocator.getLocationAccuracy() != LocationAccuracyStatus.reduced;
+    } catch (_) {}
     EstadoGrabacion? grabacion;
     try {
       grabacion = await GrabacionNativa.estado();
@@ -80,6 +90,7 @@ class FuentePermisosAndroid implements FuentePermisos {
       notificaciones: notif.isGranted,
       notificacionesBloqueadas: notif.isPermanentlyDenied,
       bateria: bateria.isGranted,
+      ubicacionPrecisa: precisa,
       microfono: grabacion?.microfono ?? false,
       registroLlamadas: grabacion?.registro ?? false,
       accesibilidad: grabacion?.accesibilidad ?? false,

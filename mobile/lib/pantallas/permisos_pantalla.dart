@@ -117,18 +117,20 @@ class _PermisosPantallaState extends State<PermisosPantalla> {
       titulo: 'Ubicación',
       descripcion: 'Para registrar tu recorrido aunque el celular esté bloqueado o uses otra app. '
           'Solo durante tu jornada.',
-      concedido: e.ubicacion == EstadoUbicacion.siempre ? 'Permitida todo el tiempo' : null,
+      concedido: e.ubicacion == EstadoUbicacion.siempre && e.ubicacionPrecisa ? 'Permitida todo el tiempo' : null,
       instruccion: switch (e.ubicacion) {
         EstadoUbicacion.pendiente => 'Paso 1 de 2: cuando el celular pregunte, elige «Mientras se usa la app».',
         EstadoUbicacion.soloEnUso => 'Paso 2 de 2: en Ajustes, elige «Permitir todo el tiempo» y vuelve a la app.',
         EstadoUbicacion.bloqueado =>
           'El permiso está bloqueado. En Ajustes → Permisos → Ubicación, elige «Permitir todo el tiempo».',
-        EstadoUbicacion.siempre => null,
+        EstadoUbicacion.siempre => e.ubicacionPrecisa
+            ? null
+            : 'Falta la ubicación precisa: en Ajustes → Permisos → Ubicación, activa «Usar ubicación precisa».',
       },
       boton: switch (e.ubicacion) {
         EstadoUbicacion.pendiente => 'Activar',
         EstadoUbicacion.soloEnUso || EstadoUbicacion.bloqueado => 'Abrir ajustes',
-        EstadoUbicacion.siempre => null,
+        EstadoUbicacion.siempre => e.ubicacionPrecisa ? null : 'Abrir ajustes',
       },
       alPresionar: _ocupado
           ? null

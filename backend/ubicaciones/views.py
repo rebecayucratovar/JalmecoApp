@@ -16,7 +16,7 @@ from usuarios.models import Tecnico
 from usuarios.permisos import EsAdmin, EsTecnico
 
 from .models import Ubicacion
-from .recorrido import recorrido_del_dia
+from .recorrido import MAX_PRECISION_M, recorrido_del_dia
 from .serializers import (
     LoteUbicacionesSerializer, MapaEnVivoSerializer, PuntoSerializer, RespuestaUbicacionesSerializer,
 )
@@ -56,18 +56,28 @@ def _estado_por_velocidad(velocidad):
     return Tecnico.Estado.EN_PARADA
 
 
-def _actualizar_ultimo_estado(tecnico, ultimo):
-    """Actualiza los campos ultima_* solo si el punto es más nuevo que lo ya guardado."""
+def _preciso(u):
+    return u.precision_m is None or u.precision_m <= MAX_PRECISION_M
+
+
+def _actualizar_ultimo_estado(tecnico, puntos):
+    """
+    Actualiza los campos ultima_* (mapa en vivo) solo si el lote es más nuevo que lo ya guardado.
+
+    La POSICIÓN sale del punto preciso más nuevo: sin buena señal de GPS (bajo techo) Android manda
+    ubicaciones estimadas por WiFi/antenas que pueden estar a cientos de metros. Esas cuentan para
+    saber que el celular sigue conectado (hora y batería), pero no mueven a la persona en el mapa.
+    """
+    ultimo = max(puntos, key=lambda u: u.registrado_en)
+    campos = {'ultima_bateria': ultimo.bateria, 'ultima_actualizacion': ultimo.registrado_en}
+    precisos = [u for u in puntos if _preciso(u)]
+    if precisos:
+        p = max(precisos, key=lambda u: u.registrado_en)
+        campos.update(ultima_lat=p.punto.y, ultima_lng=p.punto.x, ultima_velocidad=p.velocidad,
+                      estado_actual=_estado_por_velocidad(p.velocidad))
     Tecnico.objects.filter(pk=tecnico.pk).filter(
         Q(ultima_actualizacion__isnull=True) | Q(ultima_actualizacion__lte=ultimo.registrado_en)
-    ).update(
-        ultima_lat=ultimo.punto.y,
-        ultima_lng=ultimo.punto.x,
-        ultima_bateria=ultimo.bateria,
-        ultima_velocidad=ultimo.velocidad,
-        ultima_actualizacion=ultimo.registrado_en,
-        estado_actual=_estado_por_velocidad(ultimo.velocidad),
-    )
+    ).update(**campos)
 
 
 class MisUbicacionesView(APIView):
@@ -116,7 +126,7 @@ class MisUbicacionesView(APIView):
             with transaction.atomic():
                 Ubicacion.objects.bulk_create(nuevas)
                 if de_activa:
-                    _actualizar_ultimo_estado(tecnico, max(de_activa, key=lambda u: u.registrado_en))
+                    _actualizar_ultimo_estado(tecnico, de_activa)
 
         respuesta = RespuestaUbicacionesSerializer({'recibidos': len(nuevas), 'rechazados': rechazados})
         return Response(respuesta.data)

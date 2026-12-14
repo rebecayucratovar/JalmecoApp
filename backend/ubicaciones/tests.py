@@ -155,3 +155,25 @@ class ExcursionesFalsasTest(TestCase):
         pts = [self.punto(*base, 0, 0), *[self.punto(*x, 2 + j, 5.0) for j, x in enumerate(ida)],
                self.punto(-16.5015, -68.1310, 6, 4.5), self.punto(*base, 8, 0)]
         self.assertEqual(len(limpiar(pts)), 5)
+
+
+class MapaEnVivoPrecisionTest(TestCase):
+    """Un punto estimado por WiFi/antenas (poca precisión) no mueve a la persona en el mapa en vivo."""
+
+    def test_punto_impreciso_no_mueve_la_posicion(self):
+        t = Tecnico.objects.create(nombre='Roger Cruz', usuario='roger.cruz')
+        Jornada.objects.create(tecnico=t, inicio=timezone.now() - timedelta(hours=1))
+        auth = {'HTTP_AUTHORIZATION': f'Bearer {emitir_tokens(t)["access"]}'}
+        ahora = timezone.now()
+        puntos = [
+            {'lat': -16.4950, 'lng': -68.1530, 'precision_m': 12, 'velocidad': 0,
+             'registrado_en': (ahora - timedelta(minutes=2)).isoformat()},
+            {'lat': -16.4990, 'lng': -68.1560, 'precision_m': 450, 'velocidad': 21, 'bateria': 50,
+             'registrado_en': (ahora - timedelta(minutes=1)).isoformat()},
+        ]
+        r = self.client.post('/api/v1/mi/ubicaciones', {'puntos': puntos}, content_type='application/json', **auth)
+        self.assertEqual(r.json()['recibidos'], 2)
+        t.refresh_from_db()
+        self.assertEqual((t.ultima_lat, t.ultima_lng, t.estado_actual), (-16.4950, -68.1530, 'en_parada'))
+        self.assertEqual(t.ultima_bateria, 50)  # sigue conectado: hora y batería del último
+        self.assertGreater(t.ultima_actualizacion, ahora - timedelta(minutes=1, seconds=5))

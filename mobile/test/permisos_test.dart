@@ -13,6 +13,7 @@ class FuenteFalsa implements FuentePermisos {
   bool microfono = false;
   bool registro = false;
   bool accesibilidad = false;
+  bool precisa = true;
 
   @override
   Future<EstadoPermisos> leer() async => EstadoPermisos(
@@ -20,6 +21,7 @@ class FuenteFalsa implements FuentePermisos {
       notificaciones: notificaciones,
       notificacionesBloqueadas: false,
       bateria: bateria,
+      ubicacionPrecisa: precisa,
       microfono: microfono,
       registroLlamadas: registro,
       accesibilidad: accesibilidad);
@@ -45,6 +47,19 @@ class FuenteFalsa implements FuentePermisos {
 
 void main() {
   group('Permisos (lógica)', () {
+    test('con la ubicación aproximada (Android 12+) no deja continuar', () async {
+      final f = FuenteFalsa()
+        ..ubicacion = EstadoUbicacion.siempre
+        ..notificaciones = true
+        ..precisa = false;
+      final p = Permisos(f);
+      await p.revisar();
+      expect(p.mostrarPantalla, isTrue);
+      f.precisa = true; // la activó en Ajustes
+      await p.revisar();
+      expect(p.listos, isTrue);
+    });
+
     test('a quien graba llamadas también le pide micrófono, registro y accesibilidad', () async {
       final f = FuenteFalsa()
         ..ubicacion = EstadoUbicacion.siempre
